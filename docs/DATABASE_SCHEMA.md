@@ -1,0 +1,41 @@
+# Database Schema (PostgreSQL)
+
+```mermaid
+erDiagram
+    users ||--o{ refresh_tokens : has
+    users ||--o{ tasks : creates
+    users ||--o{ memories : owns
+    users ||--o{ files : uploads
+    tasks ||--o{ task_steps : contains
+    tasks ||--o{ events : logs
+    tasks ||--o{ approvals : requires
+    tasks ||--o{ reports : produces
+    tasks ||--o{ files : attaches
+    tasks ||--o{ llm_usage : costs
+    task_steps ||--o{ qa_reviews : reviewed_by
+    task_steps ||--o{ tool_calls : uses
+```
+
+Har table mein `id uuid` primary key aur `created_at timestamptz` hoga (`events.id` bigserial, taake order pakka rahe).
+
+| Table | Important columns |
+|---|---|
+| users | email (unique), password_hash, name, role, is_active |
+| refresh_tokens | user_id FK, token_hash, expires_at, revoked_at |
+| tasks | user_id FK, title, request, status, plan jsonb, result jsonb, budget_usd, locked_until, attempts, completed_at |
+| task_steps | task_id FK, step_key, agent, instruction, depends_on jsonb, status, output jsonb, retry_count, error, started_at, finished_at |
+| events | task_id FK, step_id FK null, type, message, payload jsonb |
+| llm_usage | task_id FK, step_id FK, provider, model, input_tokens, output_tokens, cost_usd numeric, latency_ms |
+| tool_calls | step_id FK, tool_name, input jsonb, output_summary, status, latency_ms |
+| qa_reviews | step_id FK, verdict, score, issues jsonb, revision_no |
+| approvals | task_id FK, action_type, payload jsonb, status, decided_by FK users, decided_at |
+| reports | task_id FK, format, path, version |
+| files | user_id FK, task_id FK null, filename, mime, size_bytes, path |
+| memories | user_id FK, kind, content, source_task_id FK tasks null |
+
+Constraints aur indexes:
+- `unique(task_id, step_key)` on task_steps
+- index `tasks(user_id, created_at)`, `tasks(status, locked_until)`, `events(task_id, id)`, `llm_usage(task_id)`
+- Task delete par child rows cascade; uploaded files app code disk se bhi hataye.
+
+LangGraph checkpointer apni tables khud banata hai. Schema changes Alembic migrations se honge.
