@@ -1,0 +1,90 @@
+# Agent Workflows
+
+## 1. Task se final output tak
+
+```mermaid
+flowchart TD
+    A[Task submit] --> B[Manager: samajhna]
+    B --> C{Maloomat poori?}
+    C -->|Nahi| C1[User se sawal] --> B
+    C -->|Haan| D[Plan: steps + dependencies]
+    D --> E{Plan valid aur budget ke andar?}
+    E -->|Nahi| D
+    E -->|Haan| F[Ready steps parallel chalao]
+    F --> G[Outputs shared state mein save]
+    G --> H{Aur steps baqi?}
+    H -->|Haan| F
+    H -->|Nahi| I[QA check]
+    I -->|Fail, revision baqi| J[Sirf kharab step dobara] --> I
+    I -->|Fail, limit khatam| K[needs_review]
+    I -->|Pass| L[Manager: final result]
+    L --> M[PDF/DOCX report]
+    M --> N{Bahar bhejna hai?}
+    N -->|Haan| O[Human approval] --> P[n8n / email]
+    N -->|Nahi| Q[Completed]
+    P --> Q
+```
+
+Task statuses: `queued`, `planning`, `waiting_input`, `running`, `waiting_approval`, `needs_review`, `completed`, `failed`, `cancelled`.
+
+## 2. Agents
+
+| Agent | Responsibility | Input | Output | Tools |
+|---|---|---|---|---|
+| Manager | Samajhna, plan, delegate, jama karna | Task, files, history | `Plan`, final summary | Agent catalogue |
+| Research | Web research | Sawalat, scope | Findings + sources + confidence | web_search, web_fetch |
+| Data Analyst | Data saaf karna, analysis | CSV/XLSX, goal | Stats, insights, charts | file_reader, pandas operations, chart_maker |
+| Content Writer | Professional writing | Brief, upstream findings | Markdown draft | document formatter |
+| SEO | Keywords, on-page audit | URL ya draft, market | Keywords, issues, fixes | web_search, page_audit |
+| Developer | Code aur debugging | Requirements, errors | Files, explanation, test notes | syntax_check, file_writer |
+| QA | Verify aur feedback | Task, criteria, outputs | pass/fail, score, issues | source_check, schema_check |
+
+Notes:
+- Keyword search volume ke liye paid SEO API chahiye hoti hai. Us ke baghair SEO Agent volume ke numbers **nahi banayega**.
+- Data Analyst calculations code se hongi (fixed pandas operations), LLM andaze se nahi.
+
+## 3. Manager decision logic
+
+1. Goal, deliverable aur success criteria nikalo.
+2. Zaroori maloomat missing ho to sawal karo.
+3. Har deliverable ke liye agent catalogue se **kam se kam** zaroori agents chuno.
+4. Dependencies set karo. Jin steps ki dependency nahi, woh parallel.
+5. Har step ke liye instruction, acceptance criteria aur token budget do.
+6. Code se plan validate karo: agent maujood ho, cycle na ho, max 8 steps.
+7. Output QA tak bhejo; fail ho to sirf mutaliqa step revise karo.
+
+LLM plan **suggest** karta hai, limits **code** enforce karta hai.
+
+### Plan schema (example)
+
+```json
+{
+  "goal": "Competitor report for a shoe store",
+  "steps": [
+    {"id": "s1", "agent": "research", "depends_on": [], "instruction": "Find 5 competitors"},
+    {"id": "s2", "agent": "seo", "depends_on": [], "instruction": "Find keyword themes"},
+    {"id": "s3", "agent": "content", "depends_on": ["s1", "s2"], "instruction": "Write report"}
+  ]
+}
+```
+
+QA har run mein lazmi hai, is liye plan mein alag se likhne ki zaroorat nahi.
+
+## 4. Shared state aur communication
+
+Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.
+
+| Field | Matlab |
+|---|---|
+| task_id, user_id | Pehchan |
+| request, success_criteria | User ka kaam |
+| plan | Steps aur dependencies |
+| outputs[step_id] | Har step ka structured result |
+| artifacts | Files ke references |
+| qa_feedback, revision_count | Quality loop |
+| budget_used, budget_limit | Cost control |
+| errors, approvals | Masail aur ijazat |
+
+- Agent ko sirf apni instruction aur dependency wale outputs milte hain (kam tokens, kam confusion).
+- Parallel steps apne `step_id` ki key mein likhte hain, is liye ek dusre ko overwrite nahi karte.
+- **Short-term memory:** LangGraph checkpoint. **Long-term memory:** `memories` table (user preferences, pichle task ka summary). User isay dekh aur delete kar sakega.
