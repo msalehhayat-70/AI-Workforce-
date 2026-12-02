@@ -26,6 +26,13 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 | 20 | Hardening | Security tests, rate limit | Security checklist pass |
 | 21 | Release | Docker, CI, deploy, demo script | Saaf machine par guide se chale |
 
+## Progress
+
+| Day | Status |
+|---|---|
+| 1 | Documents delivered, approved ("continue") |
+| 2 | Code likha gaya; **pytest abhi local par chalana baqi** |
+
 ## Har phase ke end par report
 
 1. Kya implement hua

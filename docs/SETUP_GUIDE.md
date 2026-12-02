@@ -36,6 +36,20 @@ git push
 
 Commit se pehle `git status` dekhein: `.env` ya API key list mein nahi honi chahiye.
 
+## Backend chalana (Day 2 se)
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate     Mac/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env        # Windows: copy .env.example .env
+pytest                      # 8 tests pass hone chahiye
+uvicorn app.main:app --reload
+```
+
+Browser mein kholein: http://localhost:8000/api/v1/health aur http://localhost:8000/docs
+
 ## API keys (Day 8 se pehle zaroorat nahi)
 - Gemini: Google AI Studio
 - Tavily: tavily.com

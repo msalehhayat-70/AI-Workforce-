@@ -2,7 +2,7 @@
 
 Multi-agent system: a Manager agent plans a business task, delegates it to specialist agents, runs QA and delivers a verified report.
 
-**Status:** Planning (v0.1.0). No application code yet.
+**Status:** Day 2 done in code (v0.2.0): FastAPI foundation + `/api/v1/health`. Tests pending local run; see [Setup guide](docs/SETUP_GUIDE.md).
 
 ## Planned stack
 Python, FastAPI, LangGraph, PostgreSQL, React, TypeScript, n8n
