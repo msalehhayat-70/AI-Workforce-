@@ -1,0 +1,21 @@
+# Sirf local development ke liye. Day 3: sirf Postgres. Poora stack baad mein (Day 21).
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: aiw-db
+    environment:
+      POSTGRES_USER: aiw
+      POSTGRES_PASSWORD: aiw_dev_password
+      POSTGRES_DB: aiw
+    ports:
+      - "127.0.0.1:5432:5432"   # sirf aap ke apne computer se, network par nahi
+    volumes:
+      - aiw_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiw -d aiw"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  aiw_pgdata:
