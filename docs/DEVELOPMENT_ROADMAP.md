@@ -32,6 +32,7 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 |---|---|
 | 1 | Documents delivered, approved ("continue") |
 | 2 | Code likha gaya; **pytest abhi local par chalana baqi** |
+| 3 | Schema SQL real Postgres 16 par test (up/checks/down/up: pass). SQLAlchemy models + `alembic upgrade/downgrade` + pytest local par chalana baqi |
 
 ## Har phase ke end par report
 

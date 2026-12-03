@@ -50,6 +50,40 @@ uvicorn app.main:app --reload
 
 Browser mein kholein: http://localhost:8000/api/v1/health aur http://localhost:8000/docs
 
+## Database (Day 3 se)
+
+Project root (`ai-workforce/`) se:
+
+```bash
+docker compose up -d db
+docker compose ps                      # db "healthy" dikhna chahiye
+cd backend
+pip install -r requirements.txt        # naye packages (sqlalchemy, alembic, psycopg)
+alembic upgrade head                   # 12 tables ban jayengi
+cd ..
+```
+
+Schema ke 17 checks (database ganda nahi hota, end par ROLLBACK):
+
+```bash
+# Mac/Linux / Git Bash
+docker compose exec -T db psql -U aiw -d aiw -v ON_ERROR_STOP=1 < backend/tests/schema_checks.sql
+
+# Windows PowerShell
+Get-Content backend\tests\schema_checks.sql | docker compose exec -T db psql -U aiw -d aiw -v ON_ERROR_STOP=1
+```
+
+Aakhir mein `ALL SCHEMA CHECKS PASSED (17 checks)` dikhna chahiye. Phir migration undo/redo test:
+
+```bash
+cd backend
+alembic downgrade base
+alembic upgrade head
+pytest
+```
+
+Server chala kar http://localhost:8000/api/v1/health/db kholein: `{"status":"ok","database":"up"}` aana chahiye. `docker compose stop db` ke baad yehi URL 503 dena chahiye.
+
 ## API keys (Day 8 se pehle zaroorat nahi)
 - Gemini: Google AI Studio
 - Tavily: tavily.com

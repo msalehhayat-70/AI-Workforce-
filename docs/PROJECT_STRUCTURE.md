@@ -24,11 +24,13 @@ ai-workforce/
 │   └── src/             main.tsx, App.tsx, api/, pages/, components/, hooks/, types/
 ├── n8n/                 workflows (JSON)
 ├── docs/                project documents
-├── docker-compose.yml
+├── docker-compose.yml        (Day 3: abhi sirf Postgres)
 ├── .env.example
 ├── .gitignore
 └── README.md
 ```
+
+Day 3 mein jo files add hui: `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial.py`, `backend/alembic/sql/0001_initial_up.sql` / `_down.sql`, `app/db/sqlfile.py`, `tests/schema_checks.sql`, `tests/test_sqlfile.py`, `tests/test_schema_parity.py`.
 
 ## Har important file mein kya hoga
 
@@ -40,7 +42,9 @@ ai-workforce/
 | security.py | Password hash, JWT |
 | logging.py | Structured logs, request id |
 | errors.py | Custom exceptions aur error format |
-| session.py / models.py | DB connection / tables |
+| session.py / models.py | DB connection (lazy engine, get_db dependency) / tables |
+| sqlfile.py | Migration SQL ko statements mein todna |
+| alembic/sql/*.sql | Asal schema (up/down) |
 | schemas/*.py | Request, response aur agent output ke shapes |
 | api/*.py | Sirf HTTP endpoints |
 | deps.py | Current user, DB session |

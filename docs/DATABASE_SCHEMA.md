@@ -38,4 +38,13 @@ Constraints aur indexes:
 - index `tasks(user_id, created_at)`, `tasks(status, locked_until)`, `events(task_id, id)`, `llm_usage(task_id)`
 - Task delete par child rows cascade; uploaded files app code disk se bhi hataye.
 
+## Implementation notes (Day 3)
+
+- **SQL-first migration:** asal DDL `backend/alembic/sql/0001_initial_up.sql` mein hai (aur undo `_down.sql`). Alembic migration `0001_initial` unhein chalati hai. Fayda: yahi SQL seedha Postgres par test ho sakti hai. `models.py` isay mirror karta hai; `test_schema_parity.py` table/column drift pakarta hai. Aage ki migrations autogenerate se bhi ban sakti hain.
+- `users.email`: unique index `lower(email)` par, yani `Ali@x.com` aur `ali@X.com` ek hi user.
+- Queue index `ix_tasks_queue` (`created_at` where `status = 'queued'`) worker ki `FOR UPDATE SKIP LOCKED` query ke liye.
+- Allowed values (CHECK constraints): task status (9, upar ki list), step status `pending|running|completed|failed|skipped`, agent `manager|research|data_analyst|content|seo|developer|qa`, role `user|admin`, QA verdict `pass|fail`, approval status `pending|approved|rejected`, report format `pdf|docx`, tool call status `ok|error`.
+- Delete rules: user/task delete par children cascade. `events.step_id`, `llm_usage.step_id`, `approvals.decided_by`, `memories.source_task_id` delete par `NULL` ho jate hain (history bachi rehti hai).
+- `tests/schema_checks.sql` in sab rules ko check karta hai.
+
 LangGraph checkpointer apni tables khud banata hai. Schema changes Alembic migrations se honge.
