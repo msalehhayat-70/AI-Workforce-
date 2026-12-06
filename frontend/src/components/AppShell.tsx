@@ -6,7 +6,13 @@ import { Link, usePath } from "../lib/router";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
-const UPCOMING = ["New task", "History", "Approvals", "Agents", "Usage", "Settings"];
+const UPCOMING = ["Approvals", "Agents", "Usage", "Settings"];
+
+const LIVE = [
+  { to: "/", label: "Overview", active: (p: string) => p === "/" },
+  { to: "/tasks/new", label: "New task", active: (p: string) => p === "/tasks/new" },
+  { to: "/tasks", label: "History", active: (p: string) => p === "/tasks" || (p.startsWith("/tasks/") && p !== "/tasks/new") },
+];
 
 export function AppShell({ user, children }: { user: User; children: ReactNode }) {
   const { logout } = useAuth();
@@ -22,9 +28,11 @@ export function AppShell({ user, children }: { user: User; children: ReactNode }
           <Logo />
         </Link>
         <nav className="nav" aria-label="Main">
-          <Link to="/" className="nav-item" aria-current={path === "/" ? "page" : undefined}>
-            Overview
-          </Link>
+          {LIVE.map((item) => (
+            <Link key={item.to} to={item.to} className="nav-item" aria-current={item.active(path) ? "page" : undefined}>
+              {item.label}
+            </Link>
+          ))}
           {UPCOMING.map((label) => (
             <span key={label} className="nav-item nav-item-disabled" aria-disabled="true">
               {label}

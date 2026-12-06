@@ -4,7 +4,21 @@ import { useAuth } from "./auth/AuthContext";
 import { AppShell } from "./components/AppShell";
 import { Link, navigate, usePath } from "./lib/router";
 import { AuthPage } from "./pages/AuthPage";
+import { HistoryPage } from "./pages/HistoryPage";
+import { NewTaskPage } from "./pages/NewTaskPage";
 import { OverviewPage } from "./pages/OverviewPage";
+import { TaskDetailPage } from "./pages/TaskDetailPage";
+
+const TASK_PATH = /^\/tasks\/([0-9a-f-]{36})$/i;
+
+function routeFor(path: string, user: import("./api/types").User) {
+  if (path === "/") return <OverviewPage user={user} />;
+  if (path === "/tasks/new") return <NewTaskPage />;
+  if (path === "/tasks") return <HistoryPage />;
+  const m = TASK_PATH.exec(path);
+  if (m) return <TaskDetailPage key={m[1]} id={m[1]!} />;
+  return <NotFound />;
+}
 
 function NotFound() {
   return (
@@ -37,14 +51,14 @@ export function App() {
   }
 
   if (state.status === "anonymous") {
-    return isAuthPath ? <AuthPage mode={path === "/register" ? "register" : "login"} /> : null;
+    return isAuthPath ? <AuthPage key={path} mode={path === "/register" ? "register" : "login"} /> : null;
   }
 
   if (isAuthPath) return null;
 
   return (
     <AppShell user={state.user}>
-      {path === "/" ? <OverviewPage user={state.user} /> : <NotFound />}
+      {routeFor(path, state.user)}
     </AppShell>
   );
 }

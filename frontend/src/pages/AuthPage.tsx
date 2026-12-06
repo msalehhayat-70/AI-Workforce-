@@ -1,10 +1,11 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useState, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { LogoMark } from "../components/Logo";
 import { Roster } from "../components/Roster";
 import { ThemeToggle } from "../components/ThemeToggle";
+import { clearFlash, peekFlash, setFlash } from "../lib/flash";
 import { Link, navigate } from "../lib/router";
 
 type Mode = "login" | "register";
@@ -54,17 +55,56 @@ function describe(err: unknown, mode: Mode): { form?: string; fields?: FieldErro
   }
 }
 
+const REDIRECT_MS = 2400;
+
+/** Account ban jane ke baad ka animated tasdeeqi view; thori der baad sign in page khud khul jata hai. */
+function AccountCreated({ email, onContinue }: { email: string; onContinue: () => void }) {
+  useEffect(() => {
+    const t = window.setTimeout(onContinue, REDIRECT_MS);
+    return () => window.clearTimeout(t);
+  }, [onContinue]);
+
+  return (
+    <div className="created" role="status">
+      <svg className="created-mark" viewBox="0 0 52 52" width="72" height="72" aria-hidden="true">
+        <circle className="created-ring" cx="26" cy="26" r="23" fill="none" strokeWidth="3" />
+        <path className="created-tick" d="M15 27.5l7.5 7.5L37.5 19" fill="none" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+      <h2 className="auth-title">Account created</h2>
+      <p className="created-text">
+        Welcome aboard. Taking you to sign in as <strong>{email}</strong>…
+      </p>
+      <button type="button" className="button button-primary button-block" onClick={onContinue}>
+        Go to sign in
+      </button>
+    </div>
+  );
+}
+
 export function AuthPage({ mode }: { mode: Mode }) {
   const { login, register } = useAuth();
   const ids = { name: useId(), email: useId(), password: useId() };
   const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
+  const [flash] = useState(peekFlash);
+  const [email, setEmail] = useState(mode === "login" ? (flash?.email ?? "") : "");
+  const [createdFor, setCreatedFor] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   const isLogin = mode === "login";
+
+  // Flash ek hi baar dikhana hai: dikhane ke baad saaf.
+  useEffect(() => {
+    clearFlash();
+  }, []);
+
+  function goToSignIn() {
+    if (createdFor === null) return;
+    setFlash({ kind: "account-created", email: createdFor });
+    navigate("/login");
+  }
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
@@ -76,9 +116,13 @@ export function AuthPage({ mode }: { mode: Mode }) {
 
     setPending(true);
     try {
-      if (isLogin) await login(email.trim(), password);
-      else await register(email.trim(), password, name.trim());
-      navigate("/", true);
+      if (isLogin) {
+        await login(email.trim(), password);
+        navigate("/", true);
+      } else {
+        await register(email.trim(), password, name.trim());
+        setCreatedFor(email.trim());
+      }
     } catch (err) {
       const result = describe(err, mode);
       setFormError(result.form ?? null);
@@ -108,10 +152,21 @@ export function AuthPage({ mode }: { mode: Mode }) {
         <div className="auth-panel-top">
           <ThemeToggle />
         </div>
+        {createdFor !== null ? (
+          <div className="auth-form">
+            <AccountCreated email={createdFor} onContinue={goToSignIn} />
+          </div>
+        ) : (
         <form className="auth-form" onSubmit={onSubmit} noValidate aria-labelledby="auth-title">
           <h2 id="auth-title" className="auth-title">
             {isLogin ? "Sign in" : "Create your account"}
           </h2>
+
+          {isLogin && flash?.kind === "account-created" && (
+            <p className="form-ok" role="status">
+              Account created. Sign in to continue.
+            </p>
+          )}
 
           {formError && (
             <p className="form-error" role="alert">
@@ -192,6 +247,7 @@ export function AuthPage({ mode }: { mode: Mode }) {
             <Link to={isLogin ? "/register" : "/login"}>{isLogin ? "Create an account" : "Sign in"}</Link>
           </p>
         </form>
+        )}
       </section>
     </div>
   );

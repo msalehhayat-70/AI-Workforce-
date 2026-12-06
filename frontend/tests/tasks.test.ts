@@ -1,0 +1,51 @@
+import assert from "node:assert/strict";
+import { beforeEach, test } from "node:test";
+
+import { resetClientForTests, setAccessToken } from "../src/api/client";
+import { buildListQuery, cancelTask, createTask, getTask, listTasks } from "../src/api/tasks";
+
+type Call = { url: string; init: RequestInit };
+let calls: Call[] = [];
+beforeEach(() => {
+  resetClientForTests();
+  setAccessToken("tok");
+  calls = [];
+  globalThis.fetch = (async (url: string | URL | Request, init: RequestInit = {}) => {
+    calls.push({ url: String(url), init });
+    return new Response(JSON.stringify({ items: [], total: 0, page: 1, page_size: 20 }), { status: 200, headers: { "Content-Type": "application/json" } });
+  }) as typeof fetch;
+});
+
+test("buildListQuery omits defaults and empty values", () => {
+  assert.equal(buildListQuery({}), "");
+  assert.equal(buildListQuery({ status: "", q: "   ", page: 1, pageSize: 20 }), "");
+});
+
+test("buildListQuery includes only what is set, and encodes the search text", () => {
+  assert.equal(buildListQuery({ status: "queued", q: " 100% & more ", page: 3, pageSize: 10 }), "?status=queued&q=100%25+%26+more&page=3&page_size=10");
+  assert.equal(buildListQuery({ page: 2 }), "?page=2");
+});
+
+test("buildListQuery caps the search text at 100 characters (server limit)", () => {
+  assert.equal(new URLSearchParams(buildListQuery({ q: "x".repeat(150) })).get("q")?.length, 100);
+});
+
+test("listTasks sends the query and the bearer token", async () => {
+  await listTasks({ status: "completed", page: 2 });
+  assert.equal(calls[0]!.url, "/api/v1/tasks?status=completed&page=2");
+  assert.equal(new Headers(calls[0]!.init.headers).get("Authorization"), "Bearer tok");
+});
+
+test("createTask posts request and budget", async () => {
+  await createTask("Write a blog post please", 1.5);
+  assert.equal(calls[0]!.init.method, "POST");
+  assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { request: "Write a blog post please", budget_usd: 1.5 });
+});
+
+test("getTask and cancelTask encode the id and use the right verbs", async () => {
+  await getTask("a/b");
+  await cancelTask("abc");
+  assert.equal(calls[0]!.url, "/api/v1/tasks/a%2Fb");
+  assert.equal(calls[1]!.url, "/api/v1/tasks/abc/cancel");
+  assert.equal(calls[1]!.init.method, "POST");
+});

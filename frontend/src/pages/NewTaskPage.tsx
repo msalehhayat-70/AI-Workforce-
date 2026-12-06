@@ -1,0 +1,129 @@
+import { useId, useState, type FormEvent } from "react";
+
+import { ApiError } from "../api/client";
+import { createTask } from "../api/tasks";
+import { navigate } from "../lib/router";
+
+const MIN = 10;
+const MAX = 5000;
+const TEMPLATES = [
+  { label: "Competitor research", text: "Research the top three competitors of a small online shoe store in Pakistan and summarise their pricing and positioning." },
+  { label: "Blog post", text: "Write a 600-word blog post about how small businesses can use AI to answer customer questions." },
+  { label: "SEO audit", text: "Audit the SEO of my homepage and list the five most important fixes, with keyword suggestions." },
+];
+
+function describe(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
+  if (err.code === "TOO_MANY_ACTIVE_TASKS") return "You have too many active tasks. Finish or cancel one, then try again.";
+  if (err.code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";
+  if (err.code === "VALIDATION_ERROR") return "Check the task description and budget, then try again.";
+  return "Could not create the task. Try again.";
+}
+
+export function NewTaskPage() {
+  const ids = { request: useId(), budget: useId() };
+  const [request, setRequest] = useState("");
+  const [budget, setBudget] = useState("0.50");
+  const [errors, setErrors] = useState<{ request?: string; budget?: string }>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+
+  const length = request.trim().length;
+
+  async function onSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (pending) return;
+    setFormError(null);
+    const amount = Number(budget);
+    const next: typeof errors = {};
+    if (length < MIN) next.request = `Describe the task in at least ${MIN} characters.`;
+    if (request.length > MAX) next.request = `Keep it under ${MAX} characters.`;
+    if (!(amount > 0 && amount <= 20)) next.budget = "Enter an amount above $0 and up to $20.";
+    setErrors(next);
+    if (Object.keys(next).length > 0) return;
+
+    setPending(true);
+    try {
+      const task = await createTask(request.trim(), amount);
+      navigate(`/tasks/${task.id}`);
+    } catch (err) {
+      setFormError(describe(err));
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="page">
+      <h1 className="page-title">New task</h1>
+      <p className="page-sub">Describe what you need done. The manager agent will turn it into a plan.</p>
+
+      <p className="notice">
+        The agent workforce is not connected yet, so new tasks are saved and wait in the queue. They start running once
+        the agents are switched on in a later release.
+      </p>
+
+      <form className="task-form" onSubmit={onSubmit} noValidate>
+        {formError && (
+          <p className="form-error" role="alert">
+            {formError}
+          </p>
+        )}
+
+        <div className="field">
+          <label htmlFor={ids.request}>What should the team do?</label>
+          <textarea
+            id={ids.request}
+            rows={7}
+            value={request}
+            onChange={(e) => setRequest(e.target.value)}
+            aria-invalid={errors.request ? true : undefined}
+            aria-describedby={`${ids.request}-hint`}
+          />
+          <div className="field-row">
+            {errors.request ? (
+              <p id={`${ids.request}-hint`} className="field-error">
+                {errors.request}
+              </p>
+            ) : (
+              <p id={`${ids.request}-hint`} className="field-hint">
+                Be specific: goal, audience, format.
+              </p>
+            )}
+            <span className={`counter${request.length > MAX ? " counter-over" : ""}`}>
+              {request.length} / {MAX}
+            </span>
+          </div>
+        </div>
+
+        <div className="templates" role="group" aria-label="Start from an example">
+          {TEMPLATES.map((t) => (
+            <button key={t.label} type="button" className="button button-quiet" onClick={() => setRequest(t.text)}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="field field-narrow">
+          <label htmlFor={ids.budget}>Budget (USD)</label>
+          <input
+            id={ids.budget}
+            inputMode="decimal"
+            value={budget}
+            onChange={(e) => setBudget(e.target.value)}
+            aria-invalid={errors.budget ? true : undefined}
+            aria-describedby={`${ids.budget}-hint`}
+          />
+          <p id={`${ids.budget}-hint`} className={errors.budget ? "field-error" : "field-hint"}>
+            {errors.budget ?? "The task stops if its AI cost would pass this."}
+          </p>
+        </div>
+
+        <div className="form-actions">
+          <button type="submit" className="button button-primary" disabled={pending}>
+            {pending ? "Creating…" : "Create task"}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}

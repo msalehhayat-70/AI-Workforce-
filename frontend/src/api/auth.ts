@@ -1,5 +1,5 @@
 import { apiFetch, setAccessToken } from "./client";
-import type { DbHealthResponse, HealthResponse, TokenResponse } from "./types";
+import type { DbHealthResponse, HealthResponse, TokenResponse, User } from "./types";
 
 export async function login(email: string, password: string): Promise<TokenResponse> {
   const data = await apiFetch<TokenResponse>(
@@ -11,14 +11,13 @@ export async function login(email: string, password: string): Promise<TokenRespo
   return data;
 }
 
-export async function register(email: string, password: string, name: string): Promise<TokenResponse> {
-  const data = await apiFetch<TokenResponse>(
+/** Sirf account banata hai. Session nahi milta: user ko iske baad sign in karna hota hai. */
+export function register(email: string, password: string, name: string): Promise<User> {
+  return apiFetch<User>(
     "/auth/register",
     { method: "POST", body: JSON.stringify({ email, password, name }) },
     { refresh: false },
   );
-  setAccessToken(data.access_token);
-  return data;
 }
 
 export async function logout(): Promise<void> {

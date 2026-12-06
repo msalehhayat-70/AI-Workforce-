@@ -41,8 +41,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const register = useCallback(async (email: string, password: string, name: string) => {
-    const session = await authApi.register(email, password, name);
-    setState({ status: "authenticated", user: session.user });
+    // Account banta hai, login nahi hota: state anonymous hi rehti hai.
+    await authApi.register(email, password, name);
   }, []);
 
   const logout = useCallback(async () => {

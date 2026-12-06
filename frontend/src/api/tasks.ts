@@ -1,0 +1,69 @@
+import { apiFetch } from "./client";
+
+export type TaskStatus =
+  | "queued" | "planning" | "waiting_input" | "running" | "waiting_approval"
+  | "needs_review" | "completed" | "failed" | "cancelled"; // prettier-ignore
+
+export interface Task {
+  id: string;
+  title: string;
+  request: string;
+  status: TaskStatus;
+  budget_usd: number;
+  created_at: string;
+  completed_at: string | null;
+}
+
+export interface TaskStep {
+  id: string;
+  step_key: string;
+  agent: string;
+  instruction: string;
+  status: string;
+  depends_on: unknown[];
+}
+
+export interface TaskDetail extends Task {
+  plan: Record<string, unknown> | null;
+  result: Record<string, unknown> | null;
+  steps: TaskStep[];
+}
+
+export interface TaskList {
+  items: Task[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface ListParams {
+  status?: TaskStatus | "";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export const DEFAULT_PAGE_SIZE = 20;
+
+/** Query string banata hai; default/khali values chhod deta hai (taake URL saaf rahe). */
+export function buildListQuery({ status, q, page = 1, pageSize = DEFAULT_PAGE_SIZE }: ListParams): string {
+  const p = new URLSearchParams();
+  if (status) p.set("status", status);
+  const term = q?.trim();
+  if (term) p.set("q", term.slice(0, 100));
+  if (page > 1) p.set("page", String(page));
+  if (pageSize !== DEFAULT_PAGE_SIZE) p.set("page_size", String(pageSize));
+  const s = p.toString();
+  return s ? `?${s}` : "";
+}
+
+export const createTask = (request: string, budgetUsd: number): Promise<Task> =>
+  apiFetch<Task>("/tasks", { method: "POST", body: JSON.stringify({ request, budget_usd: budgetUsd }) });
+
+export const listTasks = (params: ListParams): Promise<TaskList> =>
+  apiFetch<TaskList>(`/tasks${buildListQuery(params)}`);
+
+export const getTask = (id: string): Promise<TaskDetail> => apiFetch<TaskDetail>(`/tasks/${encodeURIComponent(id)}`);
+
+export const cancelTask = (id: string): Promise<TaskDetail> =>
+  apiFetch<TaskDetail>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: "POST" });
