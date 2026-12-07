@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.4.0"
+    version: str = "0.6.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     jwt_secret: str = DEV_JWT_SECRET
     access_token_minutes: int = 15
     refresh_token_days: int = 7
+    # Ek user ke ek waqt mein active (na-mukammal) tasks ki had.
+    max_active_tasks_per_user: int = 10
 
     @field_validator("jwt_secret")
     @classmethod
