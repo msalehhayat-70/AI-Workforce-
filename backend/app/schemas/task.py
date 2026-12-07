@@ -1,0 +1,82 @@
+import uuid
+from datetime import datetime
+from decimal import Decimal
+from typing import Any, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+TaskStatus = Literal[
+    "queued", "planning", "waiting_input", "running", "waiting_approval",
+    "needs_review", "completed", "failed", "cancelled",
+]  # fmt: skip
+
+TERMINAL_STATUSES = ("completed", "failed", "cancelled")
+TITLE_MAX = 120
+
+
+def derive_title(request: str) -> str:
+    """Title na diya ho to request ki pehli line se banao (ek line, TITLE_MAX tak)."""
+    first = " ".join(request.split())
+    return first if len(first) <= TITLE_MAX else first[: TITLE_MAX - 1].rstrip() + "…"
+
+
+class TaskCreate(BaseModel):
+    request: str = Field(min_length=10, max_length=5000)
+    title: str | None = Field(default=None, max_length=TITLE_MAX)
+    budget_usd: Decimal = Field(default=Decimal("0.50"), gt=0, le=20, max_digits=10, decimal_places=4)
+
+    @field_validator("request")
+    @classmethod
+    def clean_request(cls, v: str) -> str:
+        v = v.strip()
+        if len(v) < 10:
+            raise ValueError("request kam az kam 10 characters ki honi chahiye")
+        return v
+
+    @field_validator("title")
+    @classmethod
+    def clean_title(cls, v: str | None) -> str | None:
+        v = " ".join(v.split()) if v else None
+        return v or None
+
+    @model_validator(mode="after")
+    def fill_title(self) -> "TaskCreate":
+        if self.title is None:
+            self.title = derive_title(self.request)
+        return self
+
+
+class TaskOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    title: str
+    request: str
+    status: TaskStatus
+    budget_usd: float
+    created_at: datetime
+    completed_at: datetime | None = None
+
+
+class StepOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    step_key: str
+    agent: str
+    instruction: str
+    status: str
+    depends_on: list[Any]
+
+
+class TaskDetail(TaskOut):
+    plan: dict[str, Any] | None = None
+    result: dict[str, Any] | None = None
+    steps: list[StepOut] = []
+
+
+class TaskList(BaseModel):
+    items: list[TaskOut]
+    total: int
+    page: int
+    page_size: int
