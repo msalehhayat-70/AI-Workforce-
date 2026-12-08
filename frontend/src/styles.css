@@ -706,3 +706,6 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .panel + .panel, .page-head + .panel, .notice, .confirm + .panel, .form-error + .panel { margin-top: 16px; }
 .page-head + .toolbar { margin-top: 20px; }
 .page-head > div { flex: 1 1 320px; min-width: 0; }
+.activity { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.activity li { display: grid; grid-template-columns: 84px 1fr; gap: 12px; font-size: 14px; }
+.activity-time { color: var(--ink-2); font-variant-numeric: tabular-nums; }

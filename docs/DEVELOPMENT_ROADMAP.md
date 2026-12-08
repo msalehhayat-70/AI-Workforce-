@@ -33,6 +33,10 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 | 1 | Documents delivered, approved ("continue") |
 | 2 | Code likha gaya; **pytest abhi local par chalana baqi** |
 | 3 | Schema SQL real Postgres 16 par test (up/checks/down/up: pass). SQLAlchemy models + `alembic upgrade/downgrade` + pytest local par chalana baqi |
+| 4 | Auth code likha. Token tests + refresh-rotation SQL yahan test. API tests (`test_auth_api.py`) local par chalana baqi |
+| 5 | Frontend base likha. 10 unit tests + 33 browser checks (mock API) yahan pass. `npm run build` aur asal backend ke saath chalana local par baqi |
+| 6 | Task API + register fix + 3 pages likhe. 16 unit tests, 66 browser checks (mock API), asal Postgres par SQL logic yahan pass. `pytest` (FastAPI/SQLAlchemy), `npm run build` aur asal backend ke saath chalana local par baqi |
+| 7 | Queue + worker + events API + Activity panel likhe. Asal Postgres 16 par 26 checks (8 parallel workers, 120 tasks, koi duplicate nahi; bina SKIP LOCKED wali query mein duplicates aaye), 22 Python tests (runner + schemas), 19 frontend tests, 75 browser checks yahan pass. `pytest` (FastAPI/SQLAlchemy), worker DB tests (alag test database), `npm run build` local par baqi |
 
 ## Har phase ke end par report
 

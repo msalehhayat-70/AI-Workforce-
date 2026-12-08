@@ -29,6 +29,13 @@ export interface TaskDetail extends Task {
   steps: TaskStep[];
 }
 
+export interface TaskEvent {
+  id: number;
+  type: string;
+  message: string;
+  created_at: string;
+}
+
 export interface TaskList {
   items: Task[];
   total: number;
@@ -64,6 +71,9 @@ export const listTasks = (params: ListParams): Promise<TaskList> =>
   apiFetch<TaskList>(`/tasks${buildListQuery(params)}`);
 
 export const getTask = (id: string): Promise<TaskDetail> => apiFetch<TaskDetail>(`/tasks/${encodeURIComponent(id)}`);
+
+export const getTaskEvents = (id: string, after = 0): Promise<{ items: TaskEvent[] }> =>
+  apiFetch<{ items: TaskEvent[] }>(`/tasks/${encodeURIComponent(id)}/events${after > 0 ? `?after=${after}` : ""}`);
 
 export const cancelTask = (id: string): Promise<TaskDetail> =>
   apiFetch<TaskDetail>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: "POST" });

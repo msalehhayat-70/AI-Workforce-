@@ -41,3 +41,55 @@ POST /api/v1/tasks
 Error format: `{ "error": { "code": "TASK_NOT_FOUND", "message": "...", "request_id": "..." } }`
 
 SSE events authenticated fetch-stream se parhe jayenge; token URL mein nahi jayega.
+
+## Auth: implementation details (Day 4)
+
+| Endpoint | Request | Response |
+|---|---|---|
+| POST /auth/register | `{email, password (8-128), name}` | 201 `{id, email, name, role, created_at}`. **Session nahi milta** (na token, na cookie): user ko is ke baad `/auth/login` karna hota hai (v0.6.0 se) |
+| POST /auth/login | `{email, password}` | 200 same shape + refresh cookie |
+| POST /auth/refresh | cookie `aiw_refresh` | 200 same shape + **naya** cookie (purana revoke) |
+| POST /auth/logout | cookie | 204, token revoke, cookie clear |
+| GET /auth/me | `Authorization: Bearer <access>` | 200 `{id, email, name, role, created_at}` |
+
+Errors (sab `{"error": {code, message, request_id}}` format mein):
+
+| Code | Status | Kab |
+|---|---|---|
+| VALIDATION_ERROR | 422 | email format, password < 8, name khali |
+| EMAIL_TAKEN | 409 | email pehle se hai (case-insensitive) |
+| INVALID_CREDENTIALS | 401 | email ya password ghalat, ya user inactive (ek hi message) |
+| NOT_AUTHENTICATED / INVALID_TOKEN | 401 | token nahi diya / ghalat / expire. Header `WWW-Authenticate: Bearer` |
+| INVALID_REFRESH_TOKEN | 401 | cookie nahi, expire, ya revoke ho chuka token |
+| FORBIDDEN | 403 | admin-only endpoint par normal user |
+
+Token design:
+- Access token: JWT HS256, claims `sub, role, type=access, jti, iat, exp`, 15 minute. Frontend isay memory mein rakhe, localStorage mein nahi.
+- Refresh token: random opaque string, 7 din, DB mein sirf SHA-256 hash. Cookie: httpOnly, SameSite=Lax, path `/api/v1/auth`, production mein Secure.
+- Rotation: har refresh par naya token; purana ek atomic UPDATE se revoke hota hai. Revoke ho chuka token dobara aaye to us user ke saare refresh tokens revoke (chori ka ishara).
+- Frontend ko CORS ke saath `credentials: "include"` use karna hoga, aur refresh requests ek waqt mein ek hi bhejni hongi.
+
+## Tasks: implementation details (Day 6)
+
+Sab endpoints ko `Authorization: Bearer <access>` chahiye. Har query user_id se filter hoti hai: doosre user ka task **404 TASK_NOT_FOUND** deta hai (403 nahi), taake id ka andaza na lag sake.
+
+| Endpoint | Request | Response |
+|---|---|---|
+| POST /tasks | `{request (10-5000), title? (<=120, warna request se banta hai), budget_usd? (>0, <=20, default 0.50)}` | 202 Task `{id, title, request, status:"queued", budget_usd, created_at, completed_at}` + `task_created` event |
+| GET /tasks | `?status=&q=&page=1&page_size=20` (page_size 1-50, q <=100 chars, title ya request mein case-insensitive search; `%` `_` literal) | 200 `{items, total, page, page_size}`, naya pehle |
+| GET /tasks/{id} | | 200 Task + `plan`, `result`, `steps[]` (abhi khali) |
+| POST /tasks/{id}/cancel | | 200 Task (status `cancelled`) + `task_cancelled` event |
+
+| Code | Status | Kab |
+|---|---|---|
+| TASK_NOT_FOUND | 404 | id maujood nahi ya kisi aur user ka hai |
+| TASK_ALREADY_FINISHED | 409 | completed/failed/cancelled task cancel karna (atomic UPDATE, race mein bhi ek hi jeetta hai) |
+| TOO_MANY_ACTIVE_TASKS | 429 | active tasks `AIW_MAX_ACTIVE_TASKS_PER_USER` (default 10) tak pahunch gaye |
+
+| GET /tasks/{id}/events | `?after=<last event id>` (optional) | 200 `{items:[{id, type, message, created_at}]}`, purana pehle (max 200). Doosre ka task 404. Frontend abhi isay har 3 second poll karta hai; live SSE stream Day 13 mein |
+
+Event types: `task_created`, `task_claimed`, `task_started`, `task_progress`, `task_completed`, `task_retry_scheduled`, `task_failed`, `task_cancelled`. `payload` API se bahar nahi jata (internal).
+
+Worker (`python -m app.worker`) task ko `queued -> planning -> running -> completed/failed` tak le jata hai. Abhi demo handler hai: result `{"demo": true, "message": ...}`.
+
+Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/reports`) ooper table mein planned hain, abhi nahi bane.

@@ -1,6 +1,6 @@
 # AI Virtual Workforce: Architecture
 
-Status: **Proposed (approval pending)**. Abhi koi application code nahi likha gaya.
+Status: **Approved, implementation in progress** (Day 7 of 21 done: foundation, database, auth, frontend base, tasks, queue + worker). Agents aur LangGraph abhi baqi hain.
 
 ## 1. System overview
 
@@ -8,7 +8,7 @@ User business task likhta hai. Manager Agent plan banata hai, zaroori agents chu
 
 | Layer | Technology | Kaam |
 |---|---|---|
-| Frontend | React, Vite, TypeScript, Tailwind, shadcn/ui, React Flow, TanStack Query | Dashboard aur live workflow |
+| Frontend | React, Vite, TypeScript, plain CSS (design tokens). React Flow aur TanStack Query tab add honge jab zaroorat ho (Day 13) | Dashboard aur live workflow |
 | API | FastAPI, Pydantic | Auth, tasks, approvals, reports |
 | Worker | Python process | Lambe agent runs |
 | Orchestration | LangGraph | Plan, delegation, parallel run, pause/resume |
@@ -57,6 +57,8 @@ flowchart TB
 5. **Structured outputs.** Har agent Pydantic schema mein jawab deta hai, taake agla agent free text parse na kare.
 6. **SSE, WebSocket nahi.** Live status sirf server se browser ki taraf jata hai. SSE simple hai.
 7. **Modular monolith.** Microservices portfolio project mein bina faida complexity hain.
+8. **Frontend Day 5 faisla:** Tailwind/shadcn ki jagah plain CSS (CSS variables se light/dark theme). Wajah: kam dependencies, aur poora UI hum asal browser mein test kar sakte hain. Router bhi apna chhota History-API router hai (`src/lib/router.tsx`); zaroorat par react-router se badla ja sakta hai. Access token sirf memory mein, refresh httpOnly cookie mein; dev mein Vite proxy `/api` ko backend tak bhejta hai, is liye cookie same-origin rehti hai.
+9. **Queue ki tafseel (Day 7).** `app/worker/sql.py` mein poori SQL. (a) *Claim:* `FOR UPDATE SKIP LOCKED`, is liye do workers ek task nahi uthate. (b) *Lease:* claim par `locked_until` aage set hota hai aur worker kaam ke dauran barhata rehta hai; worker mar jaye to lease khatam hone par koi aur task utha leta hai. (c) *Fencing:* har claim `tasks.attempts` barhata hai aur worker ke har update mein `attempts = <meri value>` lagta hai. Agar task kisi aur ne dobara claim kar liya ya user ne cancel kar diya, to purane worker ke updates 0 rows badalte hain aur wo ruk jata hai: is liye alag `locked_by` column ya migration ki zaroorat nahi. (d) *Retry:* handler fail ho to `max_attempts` (default 3) tak dobara queue mein; uske baad `failed`. Abhi retry bina intezar ke hota hai; backoff Day 16 mein. (e) *Demo handler:* jab tak asli agents nahi, worker ek simulated run karta hai jis ka result saaf "demo" likha hota hai; asli agents is handler ki jagah lenge. Limit: ek task ka handler lease (60s) se lamba bina `checkpoint()` ke nahi chalna chahiye, warna doosra worker usay utha lega.
 
 ## 4. LLM provider recommendation
 

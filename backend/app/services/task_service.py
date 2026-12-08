@@ -29,7 +29,7 @@ def create_task(db: Session, user_id: uuid.UUID, data: TaskCreate, max_active: i
     task = Task(user_id=user_id, title=data.title, request=data.request, budget_usd=data.budget_usd)
     db.add(task)
     db.flush()  # task.id chahiye event ke liye
-    db.add(Event(task_id=task.id, type="task_created", message="Task queue mein dala gaya"))
+    db.add(Event(task_id=task.id, type="task_created", message="Task created and queued"))
     db.commit()
     db.refresh(task)
     return task
@@ -70,6 +70,11 @@ def get_steps(db: Session, task_id: uuid.UUID) -> list[TaskStep]:
     return list(db.scalars(select(TaskStep).where(TaskStep.task_id == task_id).order_by(TaskStep.created_at, TaskStep.id)))
 
 
+def list_events(db: Session, task_id: uuid.UUID, after: int = 0, limit: int = 200) -> list[Event]:
+    """Task ka activity log (purana pehle). Ownership check caller `get_task` se kar chuka hota hai."""
+    return list(db.scalars(select(Event).where(Event.task_id == task_id, Event.id > after).order_by(Event.id).limit(limit)))
+
+
 def cancel_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> Task:
     """Atomic UPDATE: sirf non-terminal task cancel hota hai, race mein bhi ek hi jeet-ta hai."""
     updated = db.execute(
@@ -82,6 +87,6 @@ def cancel_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> Task:
         db.rollback()
         task = get_task(db, user_id, task_id)  # 404 agar apna nahi
         raise AppError("TASK_ALREADY_FINISHED", f"Task pehle se {task.status} hai, cancel nahi ho sakta", 409)
-    db.add(Event(task_id=task_id, type="task_cancelled", message="User ne task cancel kiya"))
+    db.add(Event(task_id=task_id, type="task_cancelled", message="Task cancelled by you"))
     db.commit()
     return get_task(db, user_id, task_id)

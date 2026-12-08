@@ -69,6 +69,19 @@ class StepOut(BaseModel):
     depends_on: list[Any]
 
 
+class EventOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    type: str
+    message: str
+    created_at: datetime
+
+
+class EventList(BaseModel):
+    items: list[EventOut]
+
+
 class TaskDetail(TaskOut):
     plan: dict[str, Any] | None = None
     result: dict[str, Any] | None = None

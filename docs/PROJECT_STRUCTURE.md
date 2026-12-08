@@ -32,6 +32,28 @@ ai-workforce/
 
 Day 3 mein jo files add hui: `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial.py`, `backend/alembic/sql/0001_initial_up.sql` / `_down.sql`, `app/db/sqlfile.py`, `tests/schema_checks.sql`, `tests/test_sqlfile.py`, `tests/test_schema_parity.py`.
 
+Day 7 mein add/badli: `app/worker/{sql,runner,handlers,queue,__main__}.py`, `app/core/config.py` (worker settings), `app/api/tasks.py` + `app/services/task_service.py` + `app/schemas/task.py` (events endpoint), `tests/{test_worker_runner,test_task_schemas,test_worker_queue}.py`; frontend: `src/lib/polling.ts`, `src/pages/TaskDetailPage.tsx` (Activity, Demo result), `src/api/tasks.ts`.
+
+Day 6 mein add/badli: `app/schemas/task.py`, `app/services/task_service.py`, `app/api/tasks.py`, `tests/test_tasks_api.py`; frontend: `src/api/tasks.ts`, `src/lib/{taskStatus,flash}.ts`, `src/components/StatusChip.tsx`, `src/pages/{NewTaskPage,HistoryPage,TaskDetailPage}.tsx`, `tests/tasks.test.ts`. Register ab sirf account banata hai (`api/auth.py`).
+
+Day 4 mein jo files add hui: `app/core/tokens.py`, `app/core/passwords.py`, `app/schemas/auth.py`, `app/services/auth_service.py`, `app/api/auth.py`, `app/api/deps.py`, `tests/test_tokens.py`, `tests/test_config.py`, `tests/test_auth_api.py`.
+
+Day 5 mein `frontend/` bana:
+
+```text
+frontend/
+├── package.json, tsconfig.json, vite.config.ts, index.html, .env.example
+├── tests/client.test.ts
+└── src/
+    ├── main.tsx, App.tsx, styles.css, env.d.ts
+    ├── api/        client.ts (token, refresh, errors), auth.ts, types.ts
+    ├── auth/       AuthContext.tsx
+    ├── lib/        router.tsx, theme.ts
+    ├── data/       agents.ts
+    ├── components/ AppShell, Roster, Logo, ThemeToggle
+    └── pages/      AuthPage, OverviewPage
+```
+
 ## Har important file mein kya hoga
 
 | File | Content |

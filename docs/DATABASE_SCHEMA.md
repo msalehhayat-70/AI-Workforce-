@@ -16,6 +16,21 @@ erDiagram
     task_steps ||--o{ tool_calls : uses
 ```
 
+## Queue semantics (Day 7)
+
+`tasks` hi queue hai (alag queue table nahi):
+
+| Column | Queue mein kaam |
+|---|---|
+| status | `queued` = intezar mein. `planning`/`running` = worker ke paas. Baqi statuses worker ko nahi chhoote |
+| locked_until | Lease. NULL jab koi worker nahi rakhta. `planning`/`running` ke saath past mein ho to worker mara hua maana jata hai |
+| attempts | Kitni dafa claim hua. Saath hi **fencing token**: worker ke har update mein `attempts = <uski value>` |
+| created_at | Claim order: sabse purana pehle |
+
+Index `ix_tasks_queue` (partial, `status = 'queued'`) hai. Claim query mein lease-expiry ka `OR` hai, is liye Postgres bitmap scan + chhota sort karta hai (20,000 tasks, 400 queued par check kiya); bohat bade tables par yeh query behtar karni hogi (Day 16/20).
+
+Har state tabdeeli ke saath `events` mein ek row ek hi transaction mein likhi jati hai: `task_created`, `task_claimed`, `task_started`, `task_progress`, `task_completed`, `task_retry_scheduled`, `task_failed`, `task_cancelled`.
+
 Har table mein `id uuid` primary key aur `created_at timestamptz` hoga (`events.id` bigserial, taake order pakka rahe).
 
 | Table | Important columns |

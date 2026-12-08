@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
 
 import { ApiError } from "../api/client";
-import { cancelTask, getTask, type TaskDetail } from "../api/tasks";
+import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } from "../api/tasks";
 import { StatusChip } from "../components/StatusChip";
 import { Link } from "../lib/router";
+import { mergeEvents, POLL_MS, shouldPoll } from "../lib/polling";
 import { formatDate, formatUsd, TERMINAL } from "../lib/taskStatus";
+
+const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
+const timeOf = (iso: string): string => timeFmt.format(new Date(iso));
 
 type View = { state: "loading" } | { state: "missing" } | { state: "error" } | { state: "ok"; task: TaskDetail };
 
@@ -13,18 +17,47 @@ export function TaskDetailPage({ id }: { id: string }) {
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
+  const [events, setEvents] = useState<TaskEvent[]>([]);
 
   useEffect(() => {
     let active = true;
     setView({ state: "loading" });
+    setEvents([]);
     getTask(id).then(
       (task) => active && setView({ state: "ok", task }),
       (err: unknown) => active && setView(err instanceof ApiError && err.status === 404 ? { state: "missing" } : { state: "error" }),
+    );
+    getTaskEvents(id).then(
+      (r) => active && setEvents(r.items),
+      () => undefined, // activity list sirf madad ke liye hai, na aaye to page chalta rahe
     );
     return () => {
       active = false;
     };
   }, [id]);
+
+  // Jab tak task badal sakta hai: har POLL_MS par naya status aur naye events.
+  const polling = view.state === "ok" && shouldPoll(view.task.status);
+  const lastEventId = events.length > 0 ? events[events.length - 1]!.id : 0;
+  useEffect(() => {
+    if (!polling) return;
+    let active = true;
+    const timer = window.setInterval(() => {
+      // Dono saath apply hote hain: warna task "completed" hote hi polling band ho kar aakhri event (jaise "Task completed.") kho sakta hai.
+      Promise.all([getTask(id), getTaskEvents(id, lastEventId)]).then(
+        ([task, r]) => {
+          if (!active) return;
+          setEvents((old) => mergeEvents(old, r.items));
+          setView((v) => (v.state === "ok" ? { state: "ok", task } : v));
+        },
+        () => undefined,
+      );
+    }, POLL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [polling, id, lastEventId]);
 
   async function onCancel() {
     setCancelling(true);
@@ -32,6 +65,7 @@ export function TaskDetailPage({ id }: { id: string }) {
     try {
       setView({ state: "ok", task: await cancelTask(id) });
       setConfirming(false);
+      getTaskEvents(id, events.length > 0 ? events[events.length - 1]!.id : 0).then((r) => setEvents((old) => mergeEvents(old, r.items)), () => undefined);
     } catch (err) {
       setNotice(
         err instanceof ApiError && err.code === "TASK_ALREADY_FINISHED"
@@ -102,6 +136,35 @@ export function TaskDetailPage({ id }: { id: string }) {
           <div><dt>Budget</dt><dd>{formatUsd(t.budget_usd)}</dd></div>
           {t.completed_at && <div><dt>Finished</dt><dd>{formatDate(t.completed_at)}</dd></div>}
         </dl>
+      </section>
+
+      {t.result && (
+        <section className="panel">
+          <h2 className="panel-title">{t.result["demo"] === true ? "Demo result" : "Result"}</h2>
+          <p className="request-text">
+            {typeof t.result["message"] === "string"
+              ? t.result["message"]
+              : typeof t.result["error"] === "string"
+                ? t.result["error"]
+                : "The task finished."}
+          </p>
+        </section>
+      )}
+
+      <section className="panel">
+        <h2 className="panel-title">Activity</h2>
+        {events.length === 0 ? (
+          <p className="muted">No activity yet.</p>
+        ) : (
+          <ol className="activity" aria-live="polite">
+            {events.map((e) => (
+              <li key={e.id}>
+                <span className="activity-time">{timeOf(e.created_at)}</span>
+                <span>{e.message}</span>
+              </li>
+            ))}
+          </ol>
+        )}
       </section>
 
       <section className="panel">

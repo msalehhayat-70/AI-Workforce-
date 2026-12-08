@@ -84,6 +84,80 @@ pytest
 
 Server chala kar http://localhost:8000/api/v1/health/db kholein: `{"status":"ok","database":"up"}` aana chahiye. `docker compose stop db` ke baad yehi URL 503 dena chahiye.
 
+## Auth (Day 4 se)
+
+```bash
+cd backend
+pip install -r requirements.txt     # naye packages: argon2-cffi, pyjwt
+pytest                              # test_auth_api.py ke liye db chalta hona chahiye (docker compose up -d db) aur alembic upgrade head
+```
+
+Manual check (server chala kar, http://localhost:8000/docs par "Authorize" ya curl):
+
+```bash
+curl -X POST http://localhost:8000/api/v1/auth/register -H "Content-Type: application/json" \
+  -d '{"email":"me@example.com","password":"correct horse battery","name":"Me"}'
+```
+
+Production ke liye `AIW_JWT_SECRET` zaroor set karein (`.env.example` mein tareeqa likha hai).
+
+## Frontend (Day 5 se)
+
+Do terminal chahiye. Pehle backend (`backend/` mein `uvicorn app.main:app --reload`, aur Postgres chalta ho), phir:
+
+```bash
+cd frontend
+npm install
+npm test          # 10 API-client tests
+npm run build     # type-check + production build
+npm run dev       # http://localhost:5173
+```
+
+`http://localhost:5173` kholein: login page aana chahiye. "Create an account" se account banayein, phir Overview par API aur Database dono "Running / Connected" dikhne chahiye. Page reload karne par login barqarar rehna chahiye; "Sign out" ke baad dobara login page.
+
+Dev mein Vite `/api` requests ko `http://localhost:8000` par forward karta hai (`vite.config.ts`), is liye CORS ya cookie ki settings badalne ki zaroorat nahi. Pehli `npm install` ke baad `package-lock.json` ko Git mein commit karein.
+
+## Tasks (Day 6 se)
+
+```bash
+cd backend && pytest tests/test_tasks_api.py -v     # Postgres + alembic upgrade head chahiye
+cd ../frontend && npm test                           # ab 19 tests
+```
+
+Browser mein: register karein -> "Account created" animation -> sign in page (email pehle se bhara hua) -> sign in -> **New task** se task banayein -> **History** mein dekhein, filter/search karein -> task kholein aur "Cancel task" try karein. Do alag accounts se check karein ke ek ka task doosre ko nahi dikhta. Task "Queued" hi rahega: agents Day 8+ mein judte hain.
+
+Naya setting: `AIW_MAX_ACTIVE_TASKS_PER_USER` (default 10).
+
+## Worker (Day 7 se)
+
+Naye terminal mein (Postgres chalta ho, `alembic upgrade head` ho chuka ho):
+
+```bash
+cd backend
+python -m app.worker        # demo handler: har task ~4 second mein queued -> completed
+```
+
+Ek se zyada worker alag terminals mein chala kar dekhein: har task sirf ek worker uthata hai. Browser mein New task banayein aur task ka page khula rakhein: status Queued -> Planning -> Running -> Completed apne aap badalta hai aur "Activity" mein har step aata hai. Result "Demo result" kehlata hai kyunke abhi koi asli AI agent nahi chalta. Worker ko Ctrl+C se band karein: maujooda task khatam kar ke ruk jata hai.
+
+Worker ki settings (sab optional, `.env` mein): `AIW_WORKER_POLL_SECONDS` (2), `AIW_WORKER_LEASE_SECONDS` (60), `AIW_WORKER_MAX_ATTEMPTS` (3), `AIW_WORKER_DEMO_STEP_SECONDS` (1).
+
+### Worker tests (alag test database)
+
+Queue poori `tasks` table par chalti hai, is liye `test_worker_queue.py` aap ke dev database par kabhi nahi chalta; sirf alag database par (wahan har test se pehle `TRUNCATE users, tasks CASCADE` hota hai, **dev database ka URL yahan mat dena**):
+
+```bash
+docker compose exec db psql -U aiw -d postgres -c "CREATE DATABASE aiw_test"
+cd backend
+# Mac/Linux / Git Bash
+export AIW_DATABASE_URL=postgresql+psycopg://aiw:aiw_dev_password@localhost:5432/aiw_test
+alembic upgrade head
+export AIW_TEST_DATABASE_URL=$AIW_DATABASE_URL
+pytest tests/test_worker_queue.py -v
+# Windows PowerShell: $env:AIW_DATABASE_URL="..." ; alembic upgrade head ; $env:AIW_TEST_DATABASE_URL=$env:AIW_DATABASE_URL
+```
+
+Baqi tests (`pytest`) ke liye `AIW_DATABASE_URL` wapas dev database par karein (ya naya terminal kholein). `AIW_TEST_DATABASE_URL` set na ho to worker DB tests skip ho jate hain.
+
 ## API keys (Day 8 se pehle zaroorat nahi)
 - Gemini: Google AI Studio
 - Tavily: tavily.com

@@ -8,7 +8,7 @@ from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings
 from app.db.models import Task, User
 from app.db.session import get_db
-from app.schemas.task import StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
+from app.schemas.task import EventList, EventOut, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
 from app.services import task_service
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
@@ -52,3 +52,15 @@ def get_task(task_id: uuid.UUID, user: User = Depends(get_current_user), db: Ses
 @router.post("/{task_id}/cancel", response_model=TaskDetail)
 def cancel_task(task_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> TaskDetail:
     return _detail(db, task_service.cancel_task(db, user.id, task_id))
+
+
+@router.get("/{task_id}/events", response_model=EventList)
+def task_events(
+    task_id: uuid.UUID,
+    after: Annotated[int, Query(ge=0)] = 0,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> EventList:
+    """Activity log. `after` = last dekhi hui event id (sirf naye chahiye hon to). Live SSE stream Day 13 mein aayegi."""
+    task_service.get_task(db, user.id, task_id)  # doosre ka task = 404
+    return EventList(items=[EventOut.model_validate(e) for e in task_service.list_events(db, task_id, after)])

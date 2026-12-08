@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.6.0"
+    version: str = "0.7.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -25,6 +25,11 @@ class Settings(BaseSettings):
     refresh_token_days: int = 7
     # Ek user ke ek waqt mein active (na-mukammal) tasks ki had.
     max_active_tasks_per_user: int = 10
+    # Worker (python -m app.worker)
+    worker_poll_seconds: float = 2.0  # queue khali ho to itni der ruk kar dobara dekho
+    worker_lease_seconds: int = 60  # worker mar jaye to itni der baad task koi aur utha sakta hai
+    worker_max_attempts: int = 3  # ek task par zyada se zyada itni koshishen
+    worker_demo_step_seconds: float = 1.0  # demo handler ke har step ka waqt
 
     @field_validator("jwt_secret")
     @classmethod

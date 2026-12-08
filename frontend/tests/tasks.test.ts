@@ -49,3 +49,24 @@ test("getTask and cancelTask encode the id and use the right verbs", async () =>
   assert.equal(calls[1]!.url, "/api/v1/tasks/abc/cancel");
   assert.equal(calls[1]!.init.method, "POST");
 });
+
+import { mergeEvents, shouldPoll } from "../src/lib/polling";
+import { getTaskEvents } from "../src/api/tasks";
+
+test("getTaskEvents asks only for newer events when given a last id", async () => {
+  await getTaskEvents("abc");
+  await getTaskEvents("abc", 12);
+  assert.equal(calls[0]!.url, "/api/v1/tasks/abc/events");
+  assert.equal(calls[1]!.url, "/api/v1/tasks/abc/events?after=12");
+});
+
+test("shouldPoll is true for live statuses and false for finished ones", () => {
+  for (const s of ["queued", "planning", "running", "waiting_input", "waiting_approval", "needs_review"] as const) assert.equal(shouldPoll(s), true, s);
+  for (const s of ["completed", "failed", "cancelled"] as const) assert.equal(shouldPoll(s), false, s);
+});
+
+test("mergeEvents appends new events in id order without duplicates", () => {
+  const old = [{ id: 1 }, { id: 2 }];
+  assert.deepEqual(mergeEvents(old, [{ id: 2 }, { id: 4 }, { id: 3 }]), [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
+  assert.deepEqual(mergeEvents(old, []), old);
+});
