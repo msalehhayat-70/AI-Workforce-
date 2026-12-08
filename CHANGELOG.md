@@ -1,5 +1,98 @@
 # Changelog
 
+## [0.7.0] - 2026-12-08
+### Added (backend)
+- Queue + worker (`python -m app.worker`): claim `FOR UPDATE SKIP LOCKED`, lease (`locked_until`) jo kaam ke dauran barhti hai, **fencing** `tasks.attempts` se (purana worker ya cancel hone ke baad update 0 rows), retry `max_attempts` tak phir `failed`, mare hue worker ki lease expire hone par task recover, retries khatam hone par `failed` (kabhi "running"/"queued" mein atka nahi rehta)
+- Har state tabdeeli ke saath event ek hi transaction mein (`task_claimed`, `task_started`, `task_progress`, `task_completed`, `task_retry_scheduled`, `task_failed`)
+- `GET /tasks/{id}/events` (ownership check, `?after=`)
+- Demo handler: simulated run, result saaf "demo" likha; asli agents isay replace karenge
+- Settings: `AIW_WORKER_POLL_SECONDS`, `_LEASE_SECONDS`, `_MAX_ATTEMPTS`, `_DEMO_STEP_SECONDS`
+- Tests: `test_worker_runner.py`, `test_task_schemas.py` (DB ke baghair), `test_worker_queue.py` (alag test database par)
+
+### Added (frontend)
+- Task detail: "Activity" timeline, "Demo result" panel, status aur activity har 3 second apne aap update (task khatam hone par polling band)
+
+### Changed
+- Task events ka text user-facing English mein ("Task created and queued", "Task cancelled by you")
+- ARCHITECTURE.md: status "approved, in progress" + decision 9 (queue ki tafseel); DATABASE_SCHEMA.md: queue semantics
+
+### Test status
+- Yahan chala aur pass: asal Postgres 16 par `worker/sql.py` ki asal SQL strings, 8 parallel workers x 120 tasks (koi task do baar nahi uthaya gaya), **mutation test**: bina `SKIP LOCKED` wali query ne 78 duplicates diye (yani test fail ho sakta hai), oldest-first order, lease expiry recovery, fencing (purana worker rejected), cancel jeet-ta hai, retry/max attempts, exhausted -> failed, events insert: 26 checks. 22 Python tests (runner fake queue ke saath, task schemas). 19 frontend unit tests. 75 browser checks (mock API).
+- Do asli bug mile aur theek hue: (1) queued task jis ke attempts khatam hon kabhi claim na hota aur na fail hota -> ab `failed`. (2) Detail page par task "Completed" hote hi aakhri event ("Task completed.") polling band hone se gum ho jata tha.
+- **Aap ke PC par baqi:** `pytest` (FastAPI/SQLAlchemy yahan install nahi: `DbQueue`, events endpoint, aur purane auth/task API tests), `test_worker_queue.py` (alag test database, SETUP_GUIDE dekhein), `python -m app.worker` asal Postgres par, `npm run build`. Yahan SQL psql se chali (values inline); psycopg ki parameter binding ka farq sirf aap ke PC par pakra ja sakta hai.
+
+### Not done yet
+- Asli agents (Day 9+); abhi sirf demo handler. Retry bina backoff ke. Claim query bohat bade tables par optimise karni hogi. Live SSE (Day 13), polling tab tak.
+
+## [0.6.0] - 2026-12-06
+### Changed
+- **Register ab auto-login nahi karta.** `POST /auth/register` sirf account banata hai (201 user, koi token/cookie nahi). Frontend "Account created" animation dikhata hai (SVG circle + tick, `prefers-reduced-motion` ka khayal), phir sign in page khulta hai jahan email pehle se bhara hota hai aur banner "Account created. Sign in to continue." aata hai.
+
+### Added (backend)
+- Task API: `POST /tasks` (202), `GET /tasks` (status filter, search, pagination), `GET /tasks/{id}`, `POST /tasks/{id}/cancel`; sab ownership se filter, doosre ka task 404
+- Active-task limit (`AIW_MAX_ACTIVE_TASKS_PER_USER`, default 10 -> 429), `task_created` / `task_cancelled` events
+- `tests/test_tasks_api.py` (Postgres chahiye)
+
+### Added (frontend)
+- Pages: New task (counter, templates, budget), History (search, status filter, pagination, empty/error states), Task detail (two-step cancel, 404 state)
+- Sidebar: New task aur History live; `tests/tasks.test.ts` (6 tests)
+
+### Test status
+- Yahan chala aur pass: 16 frontend unit tests; 66 browser checks (Chromium + mock API): register animation -> sign in, task create/validation, cancel (keep/confirm), history pagination/filter/search/empty, doosre ka task "not found", 429 message, mobile mein koi horizontal scroll nahi.
+- Postgres 16 par asal SQL verify hui: ownership-filtered cancel (doosra user 0 rows, dobara cancel 0 rows), `%` aur `_` escape ke saath literal search, active count, user delete par tasks+events CASCADE.
+- Browser test mein ek asli bug mila aur theek hua: page badalte waqt pager naya page number purani rows ke saath dikha raha tha.
+- **Aap ke PC par baqi:** `pytest` (naye `test_tasks_api.py` aur badle hue `test_auth_api.py` samet; FastAPI/SQLAlchemy yahan install nahi), `npm run build`, asal backend + frontend ek saath.
+
+### Not done yet
+- Tasks queue mein rehte hain, koi agent unhein nahi uthata (Day 8+). Steps/plan/result abhi khali.
+
+## [0.5.0] - 2026-12-05
+### Added (frontend/)
+- React 19 + Vite + TypeScript app, plain CSS design tokens, light/dark theme (flash-free, saved in localStorage)
+- Login / Register page (client-side validation, friendly English error messages, accessible labels and errors)
+- App shell: sidebar, theme toggle, sign out, skip link, responsive (mobile header + scrolling nav)
+- Overview page: live System status (`/health`, `/health/db`, "Check again") and the 7-agent roster
+- API client: access token memory mein, single-flight refresh on 401, session restore on reload, `ApiError` envelope parsing
+- Chhota History-API router (`src/lib/router.tsx`)
+- Vite dev proxy `/api` -> `http://localhost:8000`
+- `tests/client.test.ts` (10 tests, `npm test`)
+
+### Test status
+- Yahan chala aur pass: 10 API-client unit tests; 33 browser checks (Chromium, mock API jo backend ka contract nibhati hai): redirects, validation, wrong-login message, register, reload session restore, theme persistence, db-down status, logout, duplicate email, offline message, mobile no horizontal scroll, koi console error nahi. Screenshots dekh kar mobile header, spacing aur roster rail theek ki.
+- Colour contrast (WCAG AA 4.5:1) light aur dark dono mein verify.
+- **Aap ke PC par baqi:** `npm install`, `npm run build` (yahan `vite` aur `@types/react` na hone ki wajah se `tsc` ka React hissa aur Vite build nahi chal sake; React-se-bahar ke type errors saaf hain), `npm run dev` asal backend ke saath.
+
+### Decisions
+- Tailwind/shadcn nahi (ARCHITECTURE.md mein decision 8).
+
+### Not done yet
+- Task pages (Day 6+), Approvals, History etc. sidebar mein "Soon" ke saath disabled hain.
+- `package-lock.json` pehli `npm install` par banega; use commit kar dein.
+
+## [0.4.0] - 2026-12-05
+### Added
+- Auth endpoints: `POST /auth/register`, `/auth/login`, `/auth/refresh`, `/auth/logout`, `GET /auth/me`
+- Argon2id password hashing (`app/core/passwords.py`)
+- Access token JWT HS256, 15 min (`app/core/tokens.py`); refresh token random opaque, 7 din, sirf hash DB mein
+- Refresh token rotation: purana token ek atomic UPDATE se revoke; revoke ho chuka token dobara aaye to user ke saare sessions revoke (chori ka ishara)
+- Refresh token httpOnly cookie (`aiw_refresh`, SameSite=Lax, path `/api/v1/auth`, production mein Secure)
+- `get_current_user` aur `require_admin` dependencies
+- Login mein wrong email aur wrong password ka ek jaisa jawab, aur timing barabar rakhne ke liye dummy hash
+- `AppError` mein optional `headers` (401 par `WWW-Authenticate: Bearer`)
+- Settings: `AIW_JWT_SECRET` (kam az kam 32 chars; production mein default secret ke saath start nahi hota)
+- Tests: `test_tokens.py` (10), `test_config.py` (4), `test_auth_api.py` (14, Postgres chahiye)
+
+### Test status
+- Yahan chala aur pass: `test_tokens.py` (10) + `test_sqlfile.py` + `test_schema_parity.py` (6), compile check.
+- Yahan real Postgres 16 par: refresh rotation ki SQL (pehla claim jeeta, dobara claim 0 rows, expired reject, reuse detect, revoke-all, do concurrent requests mein sirf ek jeeta).
+- **Local par chalana baqi:** `test_config.py`, `test_auth_api.py`, `test_health.py`, aur Argon2 hashing (sandbox mein fastapi/sqlalchemy/argon2 installed nahi).
+
+### Known limits
+- Logout ke baad access token apni 15 minute ki muddat tak chalta hai (stateless JWT).
+- Do tabs ek saath same refresh token se refresh karein to doosra "reuse" samjha ja sakta hai aur sab sessions revoke ho jate hain. Frontend refresh ek waqt mein ek hi bhejega (Day 5).
+- Rate limiting Day 20 mein aayegi (roadmap).
+- Cookie SameSite=Lax hai: frontend aur API alag domains par hon to deploy ke waqt SameSite=None; Secure chahiye hoga.
+
 ## [0.3.0] - 2026-12-03
 ### Added
 - `docker-compose.yml`: Postgres 16 (sirf localhost par)

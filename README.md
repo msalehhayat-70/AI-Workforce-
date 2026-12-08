@@ -1,18 +1,414 @@
 # AI Virtual Workforce
 
-Multi-agent system: a Manager agent plans a business task, delegates it to specialist agents, runs QA and delivers a verified report.
+A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-**Status:** Day 3 (v0.3.0): FastAPI foundation + Postgres schema (12 tables) + Alembic migration. Database SQL real Postgres 16 par test ho chuki; Python tests local par chalana baqi. See [Setup guide](docs/SETUP_GUIDE.md).
+> **Project status: v0.7.0, Day 7 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker and a dashboard. **The AI agents themselves are not built yet** (they start on Day 9). Today the worker runs a clearly labelled *demo* handler so you can watch the whole path from "New task" to "Completed" work end to end. This README separates what exists from what is planned, so nothing here is oversold.
 
-## Planned stack
-Python, FastAPI, LangGraph, PostgreSQL, React, TypeScript, n8n
+---
 
-## Documents
-- [Architecture](docs/ARCHITECTURE.md)
-- [Agent workflows](docs/AGENT_WORKFLOWS.md)
-- [Database schema](docs/DATABASE_SCHEMA.md)
-- [API plan](docs/API_DOCUMENTATION.md)
-- [Project structure](docs/PROJECT_STRUCTURE.md)
-- [Roadmap](docs/DEVELOPMENT_ROADMAP.md)
-- [Setup guide](docs/SETUP_GUIDE.md)
-- [Changelog](CHANGELOG.md)
+## Table of contents
+
+1. [What it does](#what-it-does)
+2. [What works today vs. what is planned](#what-works-today-vs-what-is-planned)
+3. [Architecture](#architecture)
+4. [How a task flows today](#how-a-task-flows-today)
+5. [Tech stack](#tech-stack)
+6. [Repository layout](#repository-layout)
+7. [Quick start](#quick-start)
+8. [Configuration](#configuration)
+9. [API overview](#api-overview)
+10. [Security design](#security-design)
+11. [The job queue in detail](#the-job-queue-in-detail)
+12. [Testing](#testing)
+13. [Design decisions](#design-decisions)
+14. [Roadmap](#roadmap)
+15. [Documentation](#documentation)
+16. [Troubleshooting](#troubleshooting)
+
+---
+
+## What it does
+
+You describe a business task in plain language, for example *"Research the top three competitors of a small online shoe store and summarise their pricing"*. The system is designed to:
+
+1. **Plan**: the Manager agent reads the request and produces a step-by-step plan with dependencies.
+2. **Delegate**: specialist agents (Research, Data Analyst, Content Writer, SEO, Developer) carry out the steps, independent steps running in parallel.
+3. **Verify**: a QA agent checks the outputs and can send a step back for revision (a bounded number of times).
+4. **Deliver**: you get a verified result and a downloadable report, with anything that leaves the system (email, Sheets, Slack) held for your approval first.
+
+### The agent team
+
+| Agent | Responsibility |
+|---|---|
+| Manager | Understands the task, plans, delegates, assembles the final result |
+| Research | Searches the web and cites sources |
+| Data Analyst | Cleans data and calculates the numbers (with code, not guesses) |
+| Content Writer | Drafts clear, professional writing |
+| SEO | Audits pages and suggests keywords |
+| Developer | Writes and debugs code |
+| QA | Checks every result before you see it |
+
+The agent roster is already shown in the UI; the agents' logic is the next phase. See [docs/AGENT_WORKFLOWS.md](docs/AGENT_WORKFLOWS.md) for the full design.
+
+---
+
+## What works today vs. what is planned
+
+### Built and tested (v0.7.0)
+
+| Area | What exists |
+|---|---|
+| **Backend foundation** | FastAPI app factory, typed settings from environment, JSON logging with a per-request id, one consistent error format |
+| **Database** | PostgreSQL 16 schema (12 tables) created by an Alembic migration written as reviewable SQL, with up/down migration verified |
+| **Accounts and auth** | Register, login, refresh, logout. Argon2id password hashing, short-lived JWT access tokens, rotating refresh tokens with reuse detection |
+| **Tasks** | Create, list (search, status filter, pagination), view, cancel. Users can only ever see their own tasks. Per-user limit on active tasks |
+| **Job queue and worker** | Postgres as the queue (`FOR UPDATE SKIP LOCKED`), leases, fencing, retries, crash recovery, an activity log per task |
+| **Frontend** | React 19 + TypeScript dashboard: sign in / register (with an "account created" animation), overview with live system status, New task, History, Task detail with live activity and cancel. Light and dark themes, responsive, keyboard accessible |
+| **Demo worker** | Runs a simulated task so the whole flow is visible. Its result is labelled "Demo result" |
+
+### Planned (not built yet)
+
+LLM gateway with cost tracking (Day 8), Manager and plan validation (9), LangGraph orchestration with parallel steps (10), Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+
+---
+
+## Architecture
+
+### Target architecture
+
+```mermaid
+flowchart TB
+    U[User] --> FE[React dashboard]
+    FE -->|REST| API[FastAPI]
+    API -->|live events| FE
+    API --> DB[(PostgreSQL)]
+    W[Worker process] -->|claims jobs| DB
+    W --> G[LangGraph orchestrator]
+    G --> M[Manager agent]
+    M --> R[Research]
+    M --> D[Data Analyst]
+    M --> C[Content Writer]
+    M --> S[SEO]
+    M --> V[Developer]
+    R --> Q[QA agent]
+    D --> Q
+    C --> Q
+    S --> Q
+    V --> Q
+    Q -->|fail: feedback| M
+    Q -->|pass| REP[Report builder]
+    G --> LLM[LLM gateway]
+    G --> T[Tool registry]
+    API -->|after approval| N[n8n webhook]
+    G --> DB
+```
+
+### Built so far
+
+```mermaid
+flowchart LR
+    FE[React dashboard] -->|REST + polling| API[FastAPI]
+    API --> DB[(PostgreSQL)]
+    W[Worker, python -m app.worker] -->|claim, lease, events| DB
+    W --> H[Demo handler]
+```
+
+The API and the worker are **separate processes** that only communicate through the database. An agent run can take minutes, so it must never run inside a web request.
+
+---
+
+## How a task flows today
+
+```mermaid
+sequenceDiagram
+    participant U as Browser
+    participant A as API
+    participant D as Postgres
+    participant W as Worker
+    U->>A: POST /tasks (request, budget)
+    A->>D: insert task (queued) + event "task_created"
+    A-->>U: 202 Accepted
+    W->>D: claim oldest queued task (SKIP LOCKED, lease)
+    W->>D: status running + event
+    loop each step
+        W->>D: heartbeat (extend lease) + progress event
+    end
+    W->>D: status completed + result + event
+    U->>A: GET /tasks/{id} and /events (every 3 s)
+    A-->>U: status, result, activity
+```
+
+If you cancel while the worker is running, the worker's next heartbeat is rejected and it stops; the task stays cancelled.
+
+---
+
+## Tech stack
+
+| Layer | Technology | Notes |
+|---|---|---|
+| Frontend | React 19, TypeScript, Vite, plain CSS | Design tokens, light/dark theme, own small router. No UI framework by choice (see [decisions](#design-decisions)) |
+| API | FastAPI, Pydantic v2 | Typed request and response models |
+| Database | PostgreSQL 16, SQLAlchemy 2.0, psycopg 3, Alembic | Also the job queue |
+| Auth | Argon2id, PyJWT (HS256) | Access token in memory, refresh token in an httpOnly cookie |
+| Worker | Plain Python process | Pluggable handler; logic is dependency-free so it is testable without a database |
+| Orchestration (planned) | LangGraph | Shared state, parallel steps, pause and resume |
+| Automation (planned) | n8n | Delivers approved results to email, Sheets, Slack |
+| Tooling | pytest, `node --test` | Browser checks (Playwright) were used during development but are not in the repo yet; see [Testing](#testing) |
+
+---
+
+## Repository layout
+
+```text
+ai-workforce/
+├── README.md
+├── CHANGELOG.md
+├── docker-compose.yml          Postgres 16 for local development
+├── docs/                       Architecture, workflows, schema, API, structure, roadmap, setup
+├── backend/
+│   ├── alembic/                Migrations (SQL-first: sql/0001_initial_up.sql / _down.sql)
+│   ├── app/
+│   │   ├── main.py             App factory, middleware, routers
+│   │   ├── core/               config, logging, errors, tokens, passwords
+│   │   ├── db/                 models, session, SQL-file runner
+│   │   ├── api/                health, auth, tasks, dependencies
+│   │   ├── schemas/            Pydantic models (auth, task)
+│   │   ├── services/           Business logic (auth_service, task_service)
+│   │   └── worker/             sql.py, runner.py, handlers.py, queue.py, __main__.py
+│   └── tests/
+└── frontend/
+    ├── src/
+    │   ├── api/                HTTP client (token handling, refresh), auth and task calls
+    │   ├── auth/               AuthContext
+    │   ├── components/         AppShell, Roster, StatusChip, ThemeToggle, Logo
+    │   ├── lib/                router, theme, polling, task status helpers
+    │   └── pages/              Auth, Overview, NewTask, History, TaskDetail
+    └── tests/
+```
+
+More detail in [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
+
+---
+
+## Quick start
+
+### Prerequisites
+
+Git, Python 3.11+, Node.js 20+, Docker Desktop.
+
+### 1. Database
+
+```bash
+docker compose up -d db
+docker compose ps                  # wait until db is "healthy"
+```
+
+### 2. Backend
+
+```bash
+cd backend
+python -m venv .venv
+# Windows: .venv\Scripts\activate      Mac/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env               # Windows: copy .env.example .env
+alembic upgrade head               # creates the 12 tables
+uvicorn app.main:app --reload      # http://localhost:8000/docs
+```
+
+### 3. Worker (second terminal, same virtual environment)
+
+```bash
+cd backend
+python -m app.worker
+```
+
+You can start several workers in several terminals; each task is picked up by exactly one of them.
+
+### 4. Frontend (third terminal)
+
+```bash
+cd frontend
+npm install
+npm run dev                        # http://localhost:5173
+```
+
+### 5. Try it
+
+1. Open http://localhost:5173 and create an account. You see an "Account created" animation, then the sign-in page with your email filled in.
+2. Sign in, then choose **New task**, pick an example or write your own, and create it.
+3. Keep the task page open. The status moves Queued → Planning → Running → Completed by itself and the **Activity** panel fills in. The result is labelled *Demo result* because no AI agent runs yet.
+4. Check **History** for search, status filter and pagination. Create two accounts to confirm one user cannot see the other's tasks.
+
+---
+
+## Configuration
+
+All settings come from environment variables (or `backend/.env`), prefixed `AIW_`. The defaults suit local development.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `AIW_ENVIRONMENT` | `development` | `development`, `test` or `production`. Production refuses to start with the default JWT secret and sets the cookie `Secure` flag |
+| `AIW_DATABASE_URL` | local docker Postgres | SQLAlchemy URL |
+| `AIW_JWT_SECRET` | dev-only value | **Required in production**, at least 32 characters. Generate with `python -c "import secrets; print(secrets.token_urlsafe(48))"` |
+| `AIW_ACCESS_TOKEN_MINUTES` | `15` | Access token lifetime |
+| `AIW_REFRESH_TOKEN_DAYS` | `7` | Refresh token lifetime |
+| `AIW_CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list |
+| `AIW_LOG_LEVEL` | `INFO` | |
+| `AIW_MAX_ACTIVE_TASKS_PER_USER` | `10` | Active (unfinished) task limit per user |
+| `AIW_WORKER_POLL_SECONDS` | `2` | Wait before checking an empty queue again |
+| `AIW_WORKER_LEASE_SECONDS` | `60` | How long a task stays reserved without a heartbeat before another worker may take it |
+| `AIW_WORKER_MAX_ATTEMPTS` | `3` | Attempts per task before it is marked failed |
+| `AIW_WORKER_DEMO_STEP_SECONDS` | `1` | Duration of each demo step |
+
+Never commit a real `.env`. Keys for LLM providers are not needed yet (first needed on Day 8) and must only ever live in your local `.env`.
+
+---
+
+## API overview
+
+Base path `/api/v1`. Interactive docs at `/docs` while the backend runs. Full details in [docs/API_DOCUMENTATION.md](docs/API_DOCUMENTATION.md).
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/health`, `/health/db` | Service and database status |
+| POST | `/auth/register` | Create an account (does **not** sign you in) |
+| POST | `/auth/login` | Sign in; returns an access token and sets the refresh cookie |
+| POST | `/auth/refresh` | Rotate the refresh token, get a new access token |
+| POST | `/auth/logout` | Revoke the refresh token |
+| GET | `/auth/me` | Current user |
+| POST | `/tasks` | Create a task (`202 Accepted`) |
+| GET | `/tasks` | List own tasks: `status`, `q`, `page`, `page_size` |
+| GET | `/tasks/{id}` | Task detail (plan, steps and result fields) |
+| GET | `/tasks/{id}/events` | Activity log, `?after=<id>` for new events only |
+| POST | `/tasks/{id}/cancel` | Cancel an unfinished task |
+
+Every error uses one shape: `{"error": {"code", "message", "request_id", "details?"}}`. Notable codes: `VALIDATION_ERROR` (422), `INVALID_CREDENTIALS` / `INVALID_TOKEN` (401), `EMAIL_TAKEN` (409), `TASK_NOT_FOUND` (404, also returned for other users' tasks), `TASK_ALREADY_FINISHED` (409), `TOO_MANY_ACTIVE_TASKS` (429).
+
+---
+
+## Security design
+
+- **Passwords**: Argon2id. Login runs a dummy hash when the email is unknown, so response time does not reveal which emails exist, and the error is always the same generic message.
+- **Tokens**: a 15-minute JWT access token kept only in browser memory (never in localStorage); a random opaque refresh token kept in an httpOnly, SameSite=Lax cookie scoped to `/api/v1/auth`, stored in the database only as a SHA-256 hash.
+- **Refresh rotation with reuse detection**: each refresh revokes the old token atomically. Presenting an already-revoked token revokes every session of that user.
+- **Ownership**: every task query is filtered by the signed-in user. Another user's task returns 404, not 403, so ids cannot be probed.
+- **Production guard**: the app refuses to start in production with the default JWT secret.
+- **Search safety**: `%` and `_` in search text are escaped, so they match literally.
+- **No internal details to users**: failed tasks show a generic message; the exception type goes to logs and event payloads, never to the user.
+
+Hardening (rate limiting, a security checklist and tests) is scheduled for Day 20.
+
+---
+
+## The job queue in detail
+
+The `tasks` table is the queue; there is no Redis or Celery. All SQL lives in one dependency-free file, `backend/app/worker/sql.py`.
+
+| Concern | How it is solved |
+|---|---|
+| Two workers, one task | Claim uses `FOR UPDATE SKIP LOCKED`: rows another worker has locked are skipped |
+| Worker dies mid-task | A claim sets a **lease** (`locked_until`) that the worker extends with heartbeats. After it expires another worker re-claims the task |
+| A slow or stale worker writes late | **Fencing**: every claim increments `attempts`, and every worker update includes `attempts = <my value>`. If the task was re-claimed or cancelled, the update changes 0 rows and the worker stops. No extra column needed |
+| Handler throws | Re-queued until `AIW_WORKER_MAX_ATTEMPTS`, then marked `failed` with a generic message |
+| Retries exhausted by crashes | Tasks left `running` or `queued` with no attempts remaining are failed instead of stuck forever |
+| Audit trail | Every state change writes an `events` row in the same transaction |
+
+Current limits, stated openly: retries have no backoff yet (Day 16); a handler must call `checkpoint()` at least once per lease period; the claim query uses a bitmap scan plus a small sort rather than the ordered partial index, which is fine at this scale and worth revisiting for very large tables.
+
+---
+
+## Testing
+
+| Suite | Command | Needs |
+|---|---|---|
+| Backend unit and API tests | `cd backend && pytest` | Postgres + `alembic upgrade head` for the DB-backed files (they skip themselves otherwise) |
+| Worker logic (no database) | included in `pytest` | Nothing |
+| Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
+| Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
+| Frontend unit tests | `cd frontend && npm test` | 19 tests |
+| Frontend type check and build | `npm run build` | |
+
+### What has been verified, and how
+
+Each day's changelog entry lists exactly what was run and what was not. In summary:
+
+- **Database**: the schema SQL, constraints and migration up/down run against a real PostgreSQL 16, including tests that deliberately break a rule to prove each check can fail.
+- **Queue**: the production SQL ran against PostgreSQL 16 with 8 parallel workers over 120 tasks with no task claimed twice. As a control, the same test against a version of the query *without* `SKIP LOCKED` produced 78 duplicate claims, showing the test can detect the bug. Lease recovery, fencing, cancel, retry and exhaustion are covered too.
+- **Frontend**: 75 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step.
+
+---
+
+## Design decisions
+
+1. **API and worker are separate processes.** Agent runs take minutes; running them in a request would time out. The API only writes jobs; the worker executes them.
+2. **PostgreSQL is the queue.** One fewer service to run and deploy, with transactional guarantees (a state change and its event commit together).
+3. **Modular monolith.** Microservices would add complexity without benefit at this size.
+4. **SQL-first migration.** The schema is reviewed as plain SQL and executed by Alembic, so what is reviewed is what runs.
+5. **Plain CSS and a small custom router instead of Tailwind/shadcn and react-router.** Fewer dependencies and a UI that can be exercised in a browser during authoring. The router is isolated in one file and can be swapped later.
+6. **Access token in memory, refresh token in an httpOnly cookie.** Script injection cannot read either; the Vite dev proxy keeps the cookie same-origin.
+7. **Polling now, SSE later.** The task page polls every 3 seconds (and stops once the task finishes). A server-sent-events stream replaces this on Day 13 because the data flows one way, server to browser.
+8. **Honest placeholders.** The demo worker and its "Demo result" are labelled as simulated, and the New task page says the agents are not connected yet.
+
+Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+---
+
+## Roadmap
+
+| Day | Phase | Status |
+|---|---|---|
+| 1 | Planning: architecture documents | Done |
+| 2 | Foundation: FastAPI, config, `/health` | Done |
+| 3 | Database: Postgres, models, migration | Done |
+| 4 | Auth: register, login, refresh, logout | Done |
+| 5 | Frontend base: theme, layout, login | Done |
+| 6 | Tasks: API, history, New task page | Done |
+| 7 | Queue: worker, events | Done |
+| 8 | LLM gateway: fake and real provider, cost log | Next |
+| 9 | Manager: planner, plan validation | Planned |
+| 10 | Graph: shared state, parallel execution | Planned |
+| 11 | Research agent: search, fetch, sources | Planned |
+| 12 | Writer and QA: revision loop | Planned |
+| 13 | Live UI: SSE, agent graph, timeline | Planned |
+| 14 | Data Analyst: upload, analysis, charts | Planned |
+| 15 | SEO and Developer agents | Planned |
+| 16 | Reliability: budget, retry from step, resume | Planned |
+| 17 | Approvals and n8n | Planned |
+| 18 | Reports: PDF and DOCX | Planned |
+| 19 | Dashboard polish: usage, memory, templates | Planned |
+| 20 | Hardening: security tests, rate limiting | Planned |
+| 21 | Release: Docker, CI, deploy, demo script | Planned |
+
+Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md); the next day does not start until the previous one passes.
+
+---
+
+## Documentation
+
+- [Architecture](docs/ARCHITECTURE.md): layers, diagrams, key decisions, LLM provider notes
+- [Agent workflows](docs/AGENT_WORKFLOWS.md): agent roles, plan format, QA loop, failure handling
+- [Database schema](docs/DATABASE_SCHEMA.md): tables, relationships, queue semantics
+- [API documentation](docs/API_DOCUMENTATION.md): endpoints, requests, responses, errors
+- [Project structure](docs/PROJECT_STRUCTURE.md): where every file lives
+- [Development roadmap](docs/DEVELOPMENT_ROADMAP.md): 21 steps and their test criteria
+- [Setup guide](docs/SETUP_GUIDE.md): step-by-step local setup and test commands
+- [Changelog](CHANGELOG.md): what changed in each version and exactly what was tested
+
+---
+
+## Troubleshooting
+
+| Symptom | Likely cause and fix |
+|---|---|
+| Frontend shows "Cannot reach the server" | Backend is not running on port 8000, or you opened the built site without the dev proxy. Run `uvicorn app.main:app --reload` and use `npm run dev` |
+| Overview says database "Not responding" | `docker compose up -d db`, then `alembic upgrade head` |
+| Tasks stay "Queued" | The worker is not running. Start `python -m app.worker` |
+| Task shows Planning/Running for over a minute with no activity | The worker that held it stopped; after the lease (60 s) another worker takes it over, or it fails after the last attempt |
+| Backend refuses to start in production | `AIW_JWT_SECRET` is missing, still the default, or shorter than 32 characters |
+| `test_worker_queue.py` is skipped | `AIW_TEST_DATABASE_URL` is not set (intended, see the setup guide) |
+| Signed out after a day or two | The refresh token lasts 7 days; sign in again |
+
+---
+
+*License: not chosen yet. Add one before publishing the repository publicly.*
