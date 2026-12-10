@@ -1,12 +1,13 @@
 """Tasks ka business logic. Har function user_id leta hai: doosre user ka task kabhi nazar nahi aata (404)."""
 import uuid
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
 
 from app.core.errors import AppError
 from app.db.models import Event, Task, TaskStep
-from app.schemas.task import TERMINAL_STATUSES, TaskCreate
+from app.llm import sql as llm_sql
+from app.schemas.task import TERMINAL_STATUSES, TaskCreate, UsageOut
 
 ACTIVE_STATUSES = ("queued", "planning", "waiting_input", "running", "waiting_approval", "needs_review")
 
@@ -68,6 +69,11 @@ def get_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> Task:
 
 def get_steps(db: Session, task_id: uuid.UUID) -> list[TaskStep]:
     return list(db.scalars(select(TaskStep).where(TaskStep.task_id == task_id).order_by(TaskStep.created_at, TaskStep.id)))
+
+
+def get_usage(db: Session, task_id: uuid.UUID) -> UsageOut:
+    row = db.execute(text(llm_sql.USAGE_SUMMARY), {"task_id": task_id}).one()
+    return UsageOut(calls=row.calls, input_tokens=row.input_tokens, output_tokens=row.output_tokens, cost_usd=float(row.cost_usd))
 
 
 def list_events(db: Session, task_id: uuid.UUID, after: int = 0, limit: int = 200) -> list[Event]:

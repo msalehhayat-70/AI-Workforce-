@@ -86,6 +86,7 @@ Sab endpoints ko `Authorization: Bearer <access>` chahiye. Har query user_id se 
 | TASK_ALREADY_FINISHED | 409 | completed/failed/cancelled task cancel karna (atomic UPDATE, race mein bhi ek hi jeetta hai) |
 | TOO_MANY_ACTIVE_TASKS | 429 | active tasks `AIW_MAX_ACTIVE_TASKS_PER_USER` (default 10) tak pahunch gaye |
 
+| GET /tasks/{id} (Day 8) | | Ab `usage: {calls, input_tokens, output_tokens, cost_usd}` bhi (sirf is task ki AI calls; calls na hon to sab 0). `result` mein demo task ke liye `summary` (AI ne request ek jumle mein dohrayi) aur `llm {provider, model, tokens, cost_usd}` aa sakte hain |
 | GET /tasks/{id}/events | `?after=<last event id>` (optional) | 200 `{items:[{id, type, message, created_at}]}`, purana pehle (max 200). Doosre ka task 404. Frontend abhi isay har 3 second poll karta hai; live SSE stream Day 13 mein |
 
 Event types: `task_created`, `task_claimed`, `task_started`, `task_progress`, `task_completed`, `task_retry_scheduled`, `task_failed`, `task_cancelled`. `payload` API se bahar nahi jata (internal).

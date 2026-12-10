@@ -70,3 +70,20 @@ test("mergeEvents appends new events in id order without duplicates", () => {
   assert.deepEqual(mergeEvents(old, [{ id: 2 }, { id: 4 }, { id: 3 }]), [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }]);
   assert.deepEqual(mergeEvents(old, []), old);
 });
+
+import { budgetUsed, formatCost } from "../src/lib/taskStatus";
+
+test("formatCost shows tiny AI costs instead of rounding them to zero", () => {
+  assert.equal(formatCost(0), "$0.00");
+  assert.equal(formatCost(0.0004), "$0.0004");
+  assert.equal(formatCost(0.00175), "$0.0018");
+  assert.equal(formatCost(0.0123), "$0.01");
+  assert.equal(formatCost(1.5), "$1.50");
+});
+
+test("budgetUsed is clamped to 0..1 and a zero budget counts as fully used", () => {
+  assert.equal(budgetUsed(0.25, 0.5), 0.5);
+  assert.equal(budgetUsed(2, 0.5), 1);
+  assert.equal(budgetUsed(-1, 0.5), 0);
+  assert.equal(budgetUsed(0, 0), 1);
+});

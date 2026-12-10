@@ -709,3 +709,5 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .activity { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
 .activity li { display: grid; grid-template-columns: 84px 1fr; gap: 12px; font-size: 14px; }
 .activity-time { color: var(--ink-2); font-variant-numeric: tabular-nums; }
+.usage-line { margin: 8px 0; }
+.meter { width: 100%; height: 10px; margin: 0 0 14px; accent-color: var(--primary); }

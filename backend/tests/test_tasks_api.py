@@ -217,3 +217,23 @@ def test_active_task_cap_returns_429_and_frees_up_after_cancel(app, client, alic
         assert create(client, alice, request="Fits after cancelling").status_code == 202
     finally:
         app.dependency_overrides.clear()
+
+
+def test_detail_shows_ai_usage_summary(client, alice):
+    task_id = create(client, alice).json()["id"]
+    assert client.get(f"{TASKS}/{task_id}", headers=alice).json()["usage"] == {
+        "calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0}
+    with get_engine().begin() as conn:
+        for cost, i, o in (("0.001500", 100, 40), ("0.000250", 10, 5)):
+            conn.execute(
+                text("INSERT INTO llm_usage(task_id, provider, model, input_tokens, output_tokens, cost_usd) "
+                     "VALUES (:t, 'fake', 'fake-1', :i, :o, :c)"),
+                {"t": task_id, "i": i, "o": o, "c": cost},
+            )
+    assert client.get(f"{TASKS}/{task_id}", headers=alice).json()["usage"] == {
+        "calls": 2, "input_tokens": 110, "output_tokens": 45, "cost_usd": 0.00175}
+
+
+def test_usage_is_not_visible_through_another_users_task(client, alice, bob):
+    task_id = create(client, alice).json()["id"]
+    assert client.get(f"{TASKS}/{task_id}", headers=bob).status_code == 404

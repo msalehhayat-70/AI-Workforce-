@@ -82,10 +82,20 @@ class EventList(BaseModel):
     items: list[EventOut]
 
 
+class UsageOut(BaseModel):
+    """Is task ki AI calls ka hisaab (llm_usage se)."""
+
+    calls: int = 0
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+
+
 class TaskDetail(TaskOut):
     plan: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
     steps: list[StepOut] = []
+    usage: UsageOut = UsageOut()
 
 
 class TaskList(BaseModel):

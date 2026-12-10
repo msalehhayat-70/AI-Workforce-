@@ -16,6 +16,10 @@ erDiagram
     task_steps ||--o{ tool_calls : uses
 ```
 
+## LLM usage semantics (Day 8)
+
+`llm_usage` mein har **kamyab** LLM call ek row hai (naakaam calls record nahi hotin, un ka koi cost nahi). `cost_usd numeric(12,6)`: gateway khud 6 decimals par upar round karta hai (database sirf nazdeek round karta, jo kam ginta). Task ka kharcha = `SUM(cost_usd)` us task ki rows ka; budget guard isi ka `tasks.budget_usd` se muqabla karta hai. `step_id` step delete hone par NULL ho jata hai lekin row (paisa) rehti hai. Task delete hone par usage bhi delete (CASCADE).
+
 ## Queue semantics (Day 7)
 
 `tasks` hi queue hai (alag queue table nahi):

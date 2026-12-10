@@ -17,6 +17,7 @@ router = APIRouter(prefix="/tasks", tags=["tasks"])
 def _detail(db: Session, task: Task) -> TaskDetail:
     out = TaskDetail.model_validate(task)
     out.steps = [StepOut.model_validate(s) for s in task_service.get_steps(db, task.id)]
+    out.usage = task_service.get_usage(db, task.id)
     return out
 
 

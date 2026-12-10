@@ -23,7 +23,15 @@ export interface TaskStep {
   depends_on: unknown[];
 }
 
+export interface TaskUsage {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+}
+
 export interface TaskDetail extends Task {
+  usage: TaskUsage;
   plan: Record<string, unknown> | null;
   result: Record<string, unknown> | null;
   steps: TaskStep[];

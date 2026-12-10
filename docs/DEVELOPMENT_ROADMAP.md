@@ -37,6 +37,7 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 | 5 | Frontend base likha. 10 unit tests + 33 browser checks (mock API) yahan pass. `npm run build` aur asal backend ke saath chalana local par baqi |
 | 6 | Task API + register fix + 3 pages likhe. 16 unit tests, 66 browser checks (mock API), asal Postgres par SQL logic yahan pass. `pytest` (FastAPI/SQLAlchemy), `npm run build` aur asal backend ke saath chalana local par baqi |
 | 7 | Queue + worker + events API + Activity panel likhe. Asal Postgres 16 par 26 checks (8 parallel workers, 120 tasks, koi duplicate nahi; bina SKIP LOCKED wali query mein duplicates aaye), 22 Python tests (runner + schemas), 19 frontend tests, 75 browser checks yahan pass. `pytest` (FastAPI/SQLAlchemy), worker DB tests (alag test database), `npm run build` local par baqi |
+| 8 | LLM gateway (fake + Gemini + Anthropic), retry/backoff, budget guard, cost log, background heartbeat, AI usage panel likhe. 72 Python tests (gateway: retry, backoff, Retry-After, budget, usage, cost math, provider request/response mapping; mutation checks), asal Postgres par usage SQL ke 15 checks, 21 frontend tests, 80 browser checks yahan pass. Asli provider ko call (`python -m app.llm`), `pytest` (FastAPI/SQLAlchemy), `npm run build` local par baqi |
 
 ## Har phase ke end par report
 

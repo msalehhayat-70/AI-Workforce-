@@ -121,7 +121,7 @@ Dev mein Vite `/api` requests ko `http://localhost:8000` par forward karta hai (
 
 ```bash
 cd backend && pytest tests/test_tasks_api.py -v     # Postgres + alembic upgrade head chahiye
-cd ../frontend && npm test                           # ab 19 tests
+cd ../frontend && npm test                           # ab 21 tests
 ```
 
 Browser mein: register karein -> "Account created" animation -> sign in page (email pehle se bhara hua) -> sign in -> **New task** se task banayein -> **History** mein dekhein, filter/search karein -> task kholein aur "Cancel task" try karein. Do alag accounts se check karein ke ek ka task doosre ko nahi dikhta. Task "Queued" hi rahega: agents Day 8+ mein judte hain.
@@ -158,7 +158,35 @@ pytest tests/test_worker_queue.py -v
 
 Baqi tests (`pytest`) ke liye `AIW_DATABASE_URL` wapas dev database par karein (ya naya terminal kholein). `AIW_TEST_DATABASE_URL` set na ho to worker DB tests skip ho jate hain.
 
-## API keys (Day 8 se pehle zaroorat nahi)
+## LLM gateway (Day 8 se)
+
+Default `AIW_LLM_PROVIDER=fake`: koi key, network ya paisa nahi. `python -m app.worker` ab demo task mein ek nakli AI call karta hai; task page par "AI usage" (calls, tokens, $0.00) aur "AI restatement" nazar aata hai.
+
+### Asli AI se check (optional, thora paisa lag sakta hai)
+
+1. Provider ke official page se model ka naam aur price (USD per million tokens, input aur output) dekhein. Free tiers par aap ka data provider use kar sakta hai: **client ka private data mat bhejein**.
+2. `backend/.env` mein (key kabhi chat ya Git mein nahi):
+
+```bash
+AIW_LLM_PROVIDER=gemini                      # ya anthropic
+AIW_LLM_MODEL=<model name>
+AIW_GEMINI_API_KEY=<key>                     # anthropic ke liye AIW_ANTHROPIC_API_KEY
+AIW_LLM_PRICES={"<model name>": [<input>, <output>]}
+```
+
+3. Database ke baghair jaanch (ek chhoti call):
+
+```bash
+cd backend
+python -m app.llm
+# OK  provider=gemini model=... answer='ready' tokens_in=... cost_usd=... latency_ms=...
+```
+
+Galat key, model ya price ho to saaf message milta hai (`NOT CONFIGURED: ...` ya `FAILED: ...`). Phir `python -m app.worker` chalayein aur New task banayein: AI usage mein asli tokens aur cost dikhega. Task ka budget (New task page par, default $0.50) khatam ho jaye to task "failed" hota hai ("reached its budget limit").
+
+Worker ki naye settings: `AIW_LLM_PROVIDER`, `AIW_LLM_MODEL`, `AIW_LLM_PRICES`, `AIW_LLM_TIMEOUT_SECONDS`, `AIW_LLM_MAX_ATTEMPTS`, `AIW_LLM_BACKOFF_BASE_SECONDS`, `AIW_GEMINI_API_KEY`, `AIW_ANTHROPIC_API_KEY`. Example `backend/.env.example` mein hai.
+
+## API keys
 - Gemini: Google AI Studio
 - Tavily: tavily.com
 

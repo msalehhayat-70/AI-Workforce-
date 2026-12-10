@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.7.0, Day 7 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker and a dashboard. **The AI agents themselves are not built yet** (they start on Day 9). Today the worker runs a clearly labelled *demo* handler so you can watch the whole path from "New task" to "Completed" work end to end. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.8.0, Day 8 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking and a dashboard. **The AI agents themselves are not built yet** (they start on Day 9). Today the worker runs a clearly labelled *demo* handler (it makes one small LLM call through the gateway, a free fake one by default) so you can watch the whole path from "New task" to "Completed", including token and cost tracking, work end to end. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -54,7 +54,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.7.0)
+### Built and tested (v0.8.0)
 
 | Area | What exists |
 |---|---|
@@ -64,11 +64,12 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Tasks** | Create, list (search, status filter, pagination), view, cancel. Users can only ever see their own tasks. Per-user limit on active tasks |
 | **Job queue and worker** | Postgres as the queue (`FOR UPDATE SKIP LOCKED`), leases, fencing, retries, crash recovery, an activity log per task |
 | **Frontend** | React 19 + TypeScript dashboard: sign in / register (with an "account created" animation), overview with live system status, New task, History, Task detail with live activity and cancel. Light and dark themes, responsive, keyboard accessible |
+| **LLM gateway** | One path for every LLM call: providers behind a small interface (`fake` by default, plus Gemini and Anthropic), retry with backoff on transient errors, a per-task budget guard, and a cost log per call. Provider and prices are configuration |
 | **Demo worker** | Runs a simulated task so the whole flow is visible. Its result is labelled "Demo result" |
 
 ### Planned (not built yet)
 
-LLM gateway with cost tracking (Day 8), Manager and plan validation (9), LangGraph orchestration with parallel steps (10), Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+Manager and plan validation (Day 9), LangGraph orchestration with parallel steps (10), Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -111,6 +112,9 @@ flowchart LR
     API --> DB[(PostgreSQL)]
     W[Worker, python -m app.worker] -->|claim, lease, events| DB
     W --> H[Demo handler]
+    H --> GW[LLM gateway]
+    GW -->|usage and cost| DB
+    GW --> P[Fake / Gemini / Anthropic]
 ```
 
 The API and the worker are **separate processes** that only communicate through the database. An agent run can take minutes, so it must never run inside a web request.
@@ -133,6 +137,7 @@ sequenceDiagram
     loop each step
         W->>D: heartbeat (extend lease) + progress event
     end
+    W->>D: LLM call via gateway: budget check, then usage + cost row
     W->>D: status completed + result + event
     U->>A: GET /tasks/{id} and /events (every 3 s)
     A-->>U: status, result, activity
@@ -151,6 +156,7 @@ If you cancel while the worker is running, the worker's next heartbeat is reject
 | Database | PostgreSQL 16, SQLAlchemy 2.0, psycopg 3, Alembic | Also the job queue |
 | Auth | Argon2id, PyJWT (HS256) | Access token in memory, refresh token in an httpOnly cookie |
 | Worker | Plain Python process | Pluggable handler; logic is dependency-free so it is testable without a database |
+| LLM gateway | Own small Python layer, `httpx` | Provider interface, retry, budget guard, cost log. Providers: fake, Gemini, Anthropic |
 | Orchestration (planned) | LangGraph | Shared state, parallel steps, pause and resume |
 | Automation (planned) | n8n | Delivers approved results to email, Sheets, Slack |
 | Tooling | pytest, `node --test` | Browser checks (Playwright) were used during development but are not in the repo yet; see [Testing](#testing) |
@@ -174,6 +180,7 @@ ai-workforce/
 │   │   ├── api/                health, auth, tasks, dependencies
 │   │   ├── schemas/            Pydantic models (auth, task)
 │   │   ├── services/           Business logic (auth_service, task_service)
+│   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
 │   │   └── worker/             sql.py, runner.py, handlers.py, queue.py, __main__.py
 │   └── tests/
 └── frontend/
@@ -259,8 +266,13 @@ All settings come from environment variables (or `backend/.env`), prefixed `AIW_
 | `AIW_WORKER_LEASE_SECONDS` | `60` | How long a task stays reserved without a heartbeat before another worker may take it |
 | `AIW_WORKER_MAX_ATTEMPTS` | `3` | Attempts per task before it is marked failed |
 | `AIW_WORKER_DEMO_STEP_SECONDS` | `1` | Duration of each demo step |
+| `AIW_LLM_PROVIDER` | `fake` | `fake` (free, no network), `gemini` or `anthropic` |
+| `AIW_LLM_MODEL` | empty | Model name; required for a real provider |
+| `AIW_LLM_PRICES` | empty | JSON `{"model": [input, output]}`, USD per million tokens. **Required for every real model** (the worker refuses to start without it, so the budget guard can never silently be off). Take the numbers from the provider's pricing page |
+| `AIW_GEMINI_API_KEY` / `AIW_ANTHROPIC_API_KEY` | empty | Provider key; kept as a secret value so it never prints in logs |
+| `AIW_LLM_TIMEOUT_SECONDS` / `_MAX_ATTEMPTS` / `_BACKOFF_BASE_SECONDS` | `60` / `3` / `1` | Per-call timeout and retry policy |
 
-Never commit a real `.env`. Keys for LLM providers are not needed yet (first needed on Day 8) and must only ever live in your local `.env`.
+Never commit a real `.env`. API keys must only ever live in your local `.env`. You can check provider, key, model and price without the database using `python -m app.llm`.
 
 ---
 
@@ -278,7 +290,7 @@ Base path `/api/v1`. Interactive docs at `/docs` while the backend runs. Full de
 | GET | `/auth/me` | Current user |
 | POST | `/tasks` | Create a task (`202 Accepted`) |
 | GET | `/tasks` | List own tasks: `status`, `q`, `page`, `page_size` |
-| GET | `/tasks/{id}` | Task detail (plan, steps and result fields) |
+| GET | `/tasks/{id}` | Task detail: plan, steps, result and AI `usage` (calls, tokens, cost) |
 | GET | `/tasks/{id}/events` | Activity log, `?after=<id>` for new events only |
 | POST | `/tasks/{id}/cancel` | Cancel an unfinished task |
 
@@ -300,6 +312,20 @@ Hardening (rate limiting, a security checklist and tests) is scheduled for Day 2
 
 ---
 
+## The LLM gateway in detail
+
+Code in `backend/app/llm/`. Every LLM call, from any agent, goes through `LLMGateway.complete(request, task_id=...)`.
+
+| Concern | How it is solved |
+|---|---|
+| Switching providers | A small `Provider` interface. `fake` is the default (deterministic, free, used by tests), plus Gemini and Anthropic over REST. A new provider is one small class |
+| Transient failures | Retry only for 429, 5xx, timeouts and connection errors, with exponential backoff and jitter; the provider's `Retry-After` is honoured (capped at 30 s). Auth and bad-request errors stop immediately |
+| Runaway spend | Before every call: if the task has already spent its `budget_usd`, the provider is not called and the task fails with a clear message. With parallel steps a call or two in flight can slightly overshoot, because the check happens before the call |
+| Cost tracking | Every successful call writes a `llm_usage` row (tokens, model, cost, latency). Cost uses `Decimal` and rounds up at 6 decimals, so a tiny call never shows as free. Thinking-token output is counted as output |
+| Wrong prices | Prices are configuration, not code. A real model without a price stops the worker at startup instead of silently making cost 0 |
+| Secrets | Keys are `SecretStr`, sent in headers (not URLs), and never appear in error messages |
+| Long calls | The worker extends the task's lease from a background thread, so a slow call cannot cause another worker to take the same task |
+
 ## The job queue in detail
 
 The `tasks` table is the queue; there is no Redis or Celery. All SQL lives in one dependency-free file, `backend/app/worker/sql.py`.
@@ -313,7 +339,7 @@ The `tasks` table is the queue; there is no Redis or Celery. All SQL lives in on
 | Retries exhausted by crashes | Tasks left `running` or `queued` with no attempts remaining are failed instead of stuck forever |
 | Audit trail | Every state change writes an `events` row in the same transaction |
 
-Current limits, stated openly: retries have no backoff yet (Day 16); a handler must call `checkpoint()` at least once per lease period; the claim query uses a bitmap scan plus a small sort rather than the ordered partial index, which is fine at this scale and worth revisiting for very large tables.
+Current limits, stated openly: task-level retries have no backoff yet (Day 16); the claim query uses a bitmap scan plus a small sort rather than the ordered partial index, which is fine at this scale and worth revisiting for very large tables.
 
 ---
 
@@ -322,10 +348,10 @@ Current limits, stated openly: retries have no backoff yet (Day 16); a handler m
 | Suite | Command | Needs |
 |---|---|---|
 | Backend unit and API tests | `cd backend && pytest` | Postgres + `alembic upgrade head` for the DB-backed files (they skip themselves otherwise) |
-| Worker logic (no database) | included in `pytest` | Nothing |
+| Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 19 tests |
+| Frontend unit tests | `cd frontend && npm test` | 21 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -334,8 +360,9 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 
 - **Database**: the schema SQL, constraints and migration up/down run against a real PostgreSQL 16, including tests that deliberately break a rule to prove each check can fail.
 - **Queue**: the production SQL ran against PostgreSQL 16 with 8 parallel workers over 120 tasks with no task claimed twice. As a control, the same test against a version of the query *without* `SKIP LOCKED` produced 78 duplicate claims, showing the test can detect the bug. Lease recovery, fencing, cancel, retry and exhaustion are covered too.
-- **Frontend**: 75 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
-- **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step.
+- **LLM gateway**: 38 unit tests for retry, backoff, `Retry-After`, budget, cost maths and the Gemini/Anthropic request and response mapping (through a fake HTTP transport), plus 15 checks of the usage SQL on PostgreSQL 16. As a control, deliberately breaking the budget check, the retry limit, the retry itself or the usage recording makes the tests fail.
+- **Frontend**: 80 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
 
@@ -365,8 +392,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 5 | Frontend base: theme, layout, login | Done |
 | 6 | Tasks: API, history, New task page | Done |
 | 7 | Queue: worker, events | Done |
-| 8 | LLM gateway: fake and real provider, cost log | Next |
-| 9 | Manager: planner, plan validation | Planned |
+| 8 | LLM gateway: fake and real provider, cost log | Done |
+| 9 | Manager: planner, plan validation | Next |
 | 10 | Graph: shared state, parallel execution | Planned |
 | 11 | Research agent: search, fetch, sources | Planned |
 | 12 | Writer and QA: revision loop | Planned |
@@ -402,6 +429,8 @@ Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DE
 | Symptom | Likely cause and fix |
 |---|---|
 | Frontend shows "Cannot reach the server" | Backend is not running on port 8000, or you opened the built site without the dev proxy. Run `uvicorn app.main:app --reload` and use `npm run dev` |
+| `python -m app.llm` says NOT CONFIGURED | Follow the message: a real provider needs `AIW_LLM_MODEL`, a key and an `AIW_LLM_PRICES` entry for that model |
+| Task fails with "reached its budget limit" | The task spent its budget (New task page, default $0.50). Create a new one with a higher budget |
 | Overview says database "Not responding" | `docker compose up -d db`, then `alembic upgrade head` |
 | Tasks stay "Queued" | The worker is not running. Start `python -m app.worker` |
 | Task shows Planning/Running for over a minute with no activity | The worker that held it stopped; after the lease (60 s) another worker takes it over, or it fails after the last attempt |

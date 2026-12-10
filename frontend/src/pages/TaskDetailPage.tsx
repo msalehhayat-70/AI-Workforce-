@@ -5,7 +5,7 @@ import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } f
 import { StatusChip } from "../components/StatusChip";
 import { Link } from "../lib/router";
 import { mergeEvents, POLL_MS, shouldPoll } from "../lib/polling";
-import { formatDate, formatUsd, TERMINAL } from "../lib/taskStatus";
+import { budgetUsed, formatCost, formatDate, formatUsd, TERMINAL } from "../lib/taskStatus";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { timeStyle: "medium" });
 const timeOf = (iso: string): string => timeFmt.format(new Date(iso));
@@ -148,8 +148,37 @@ export function TaskDetailPage({ id }: { id: string }) {
                 ? t.result["error"]
                 : "The task finished."}
           </p>
+          {typeof t.result["summary"] === "string" && (
+            <p className="request-text">
+              <strong>AI restatement of your request:</strong> {t.result["summary"]}
+            </p>
+          )}
         </section>
       )}
+
+      <section className="panel">
+        <h2 className="panel-title">AI usage</h2>
+        {t.usage.calls === 0 ? (
+          <p className="muted">No AI calls yet.</p>
+        ) : (
+          <>
+            <p className="usage-line">
+              <strong>{formatCost(t.usage.cost_usd)}</strong> of {formatUsd(t.budget_usd)} budget
+            </p>
+            <progress
+              className="meter"
+              max={1}
+              value={budgetUsed(t.usage.cost_usd, t.budget_usd)}
+              aria-label={`Budget used: ${formatCost(t.usage.cost_usd)} of ${formatUsd(t.budget_usd)}`}
+            />
+            <dl className="facts">
+              <div><dt>AI calls</dt><dd>{t.usage.calls}</dd></div>
+              <div><dt>Tokens in</dt><dd>{t.usage.input_tokens.toLocaleString()}</dd></div>
+              <div><dt>Tokens out</dt><dd>{t.usage.output_tokens.toLocaleString()}</dd></div>
+            </dl>
+          </>
+        )}
+      </section>
 
       <section className="panel">
         <h2 className="panel-title">Activity</h2>

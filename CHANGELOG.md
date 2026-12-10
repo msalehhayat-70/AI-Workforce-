@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.8.0] - 2026-12-08
+### Added (backend)
+- **LLM gateway** (`app/llm/`): ek hi raasta har LLM call ke liye. Providers: `fake` (default, koi paisa/network nahi), `gemini`, `anthropic` (REST via `httpx`, key header mein)
+- Retry sirf waqti errors par (429/5xx/timeout/connection): exponential backoff + jitter, provider ka `Retry-After` maana jata hai (cap 30s). 401/403/400 par foran ruk jata hai
+- **Budget guard:** `spent >= budget_usd` ho to provider ko call hi nahi jati, task seedha `failed` ("reached its budget limit")
+- **Cost log:** har kamyab call `llm_usage` mein (tokens, model, cost, latency). Cost Decimal, 6 decimals par upar round. Thinking tokens output mein gine jate hain
+- Prices `AIW_LLM_PRICES` se (code mein koi price nahi). Asli model ki price na ho to worker shuru hi nahi hota
+- `python -m app.llm`: database ke baghair provider/key/model/price ki ek call se jaanch
+- Worker: `PermanentFailure` (budget, ghalat key... par retry nahi), **background heartbeat** (lambi LLM call ke dauran lease zinda; cancel/takeover heartbeat se pakra jata hai aur result nahi likha jata)
+- Demo handler ab gateway se ek AI call karta hai (fake default); result mein `summary` aur `llm {...}`
+- `GET /tasks/{id}` mein `usage {calls, input_tokens, output_tokens, cost_usd}`
+- Settings: `AIW_LLM_PROVIDER`, `_MODEL`, `_PRICES`, `_TIMEOUT_SECONDS`, `_MAX_ATTEMPTS`, `_BACKOFF_BASE_SECONDS`, `AIW_GEMINI_API_KEY`, `AIW_ANTHROPIC_API_KEY` (SecretStr: print mein chhupi hoti hain). `.env.example` mein worker aur LLM settings bhi
+- Tests: `test_llm_gateway.py`, `test_llm_providers.py` (nakli HTTP transport), runner/schemas/config/tasks_api tests mein izafa
+
+### Added (frontend)
+- Task page: "AI usage" panel (kharcha vs budget, accessible budget meter, calls, tokens) aur result mein "AI restatement of your request"
+
+### Test status
+- Yahan chala aur pass: 72 Python tests. Gateway: retry+backoff+jitter, Retry-After aur cap, max attempts, permanent errors par retry nahi, budget (pehle se khatam / call ke beech khatam / zero budget), usage record, cost math aur round-up, usage record fail hone par jawab zaya nahi, provider request shape (Gemini roles, system, key header mein), response parsing (thinking tokens, blocked response), status code mapping, API key aur prompt error messages mein kabhi nahi. **Mutation checks:** budget check, retry limit, retry aur usage record tod kar dekha, har dafa tests fail hue.
+- Asal Postgres 16 par `llm/sql.py` ki asal SQL: 15 checks (micro-dollar sums exact, per-task isolation, FK/CHECK rejects, step delete par cost row rehti hai, task delete par CASCADE, DB 6 decimals par round karta hai is liye gateway pehle round karta hai).
+- 21 frontend unit tests, 80 browser checks (mock API) pass; screenshot dekh kar layout theek.
+- **Aap ke PC par baqi:** `pytest` (FastAPI/SQLAlchemy/pydantic-settings yahan install nahi: `DbUsageStore`, usage in task detail, config tests, `test_tasks_api` ke naye tests), `python -m app.llm` asli provider par (yahan internet/key nahi, `httpx` wala `default_post` yahan nahi chala; provider ke HTTP mapping nakli transport se test hui, asli jawab ki shakal provider ke documented format par likhi gayi hai), `python -m app.worker` end to end, `npm run build`.
+
+### Not done yet
+- Asli agents (Day 9+). Streaming responses aur structured-output (JSON schema) support abhi gateway mein nahi: Manager (Day 9) ke saath aayenge. Retry-after ki HTTP-date shakal ignore hoti hai (backoff use hota hai). Usage ka dashboard Day 19.
+
 ## [0.7.0] - 2026-12-08
 ### Added (backend)
 - Queue + worker (`python -m app.worker`): claim `FOR UPDATE SKIP LOCKED`, lease (`locked_until`) jo kaam ke dauran barhti hai, **fencing** `tasks.attempts` se (purana worker ya cancel hone ke baad update 0 rows), retry `max_attempts` tak phir `failed`, mare hue worker ki lease expire hone par task recover, retries khatam hone par `failed` (kabhi "running"/"queued" mein atka nahi rehta)

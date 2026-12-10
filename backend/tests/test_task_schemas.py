@@ -41,3 +41,23 @@ def test_invalid_task_create_rejected(kw):
 
 def test_derive_title_exact_limit_not_shortened():
     assert derive_title("a" * TITLE_MAX) == "a" * TITLE_MAX
+
+
+def test_task_detail_defaults_have_zero_usage_and_no_steps():
+    from types import SimpleNamespace
+    from datetime import datetime, timezone
+    import uuid
+
+    from app.schemas.task import TaskDetail
+
+    t = SimpleNamespace(id=uuid.uuid4(), title="T", request="R" * 10, status="queued", budget_usd=0.5,
+                        created_at=datetime.now(timezone.utc), completed_at=None, plan=None, result=None)
+    d = TaskDetail.model_validate(t)
+    assert d.usage.calls == 0 and d.usage.cost_usd == 0.0 and d.steps == []
+
+
+def test_usage_out_serialises_numbers():
+    from app.schemas.task import UsageOut
+
+    assert UsageOut(calls=2, input_tokens=30, output_tokens=9, cost_usd=0.0021).model_dump() == {
+        "calls": 2, "input_tokens": 30, "output_tokens": 9, "cost_usd": 0.0021}
