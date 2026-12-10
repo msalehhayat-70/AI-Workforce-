@@ -7,7 +7,7 @@ alembic>=1.13
 psycopg[binary]>=3.2
 argon2-cffi>=23.1
 pyjwt>=2.8
+httpx>=0.27          # asli LLM providers (Gemini/Anthropic) ki HTTP calls
 
 # testing
 pytest>=8.0
-httpx>=0.27

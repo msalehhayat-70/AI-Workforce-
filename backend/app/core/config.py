@@ -2,7 +2,7 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-secret-change-me-before-any-real-use-0123456789"
@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.7.0"
+    version: str = "0.8.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     worker_lease_seconds: int = 60  # worker mar jaye to itni der baad task koi aur utha sakta hai
     worker_max_attempts: int = 3  # ek task par zyada se zyada itni koshishen
     worker_demo_step_seconds: float = 1.0  # demo handler ke har step ka waqt
+    # LLM gateway. Default "fake": koi network/paisa nahi. Asli provider ke liye key, model aur price .env mein dein.
+    llm_provider: Literal["fake", "gemini", "anthropic"] = "fake"
+    llm_model: str = ""  # fake ke liye khali chalta hai; asli provider ke liye lazmi
+    llm_prices: dict[str, tuple[float, float]] = {}  # {"model": [input, output]} USD per million tokens
+    llm_timeout_seconds: float = 60.0
+    llm_max_attempts: int = 3
+    llm_backoff_base_seconds: float = 1.0
+    gemini_api_key: SecretStr | None = None  # SecretStr: print/log mein "**********" dikhta hai
+    anthropic_api_key: SecretStr | None = None
 
     @field_validator("jwt_secret")
     @classmethod

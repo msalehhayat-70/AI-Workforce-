@@ -22,3 +22,19 @@ def test_production_accepts_real_secret():
 def test_short_secret_rejected():
     with pytest.raises(ValidationError):
         Settings(_env_file=None, jwt_secret="short")
+
+
+def test_llm_defaults_are_fake_and_free():
+    s = Settings(_env_file=None)
+    assert s.llm_provider == "fake" and s.llm_model == "" and s.llm_prices == {} and s.gemini_api_key is None
+
+
+def test_api_keys_are_hidden_when_printed_and_prices_parse():
+    s = Settings(_env_file=None, gemini_api_key="AIza-secret", llm_prices={"m": [0.25, 1.5]})
+    assert "AIza-secret" not in repr(s) and "AIza-secret" not in str(s.gemini_api_key)
+    assert s.gemini_api_key.get_secret_value() == "AIza-secret" and s.llm_prices["m"] == (0.25, 1.5)
+
+
+def test_unknown_llm_provider_rejected():
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, llm_provider="openai")
