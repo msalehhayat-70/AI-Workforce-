@@ -11,7 +11,9 @@ from app.db.session import get_sessionmaker
 from app.llm.errors import ProviderNotConfigured
 from app.llm.factory import build_gateway
 from app.llm.store import DbUsageStore
-from app.worker.handlers import make_demo_handler
+from app.manager.handler import make_manager_handler
+from app.manager.planner import Planner
+from app.manager.store import DbPlanStore
 from app.worker.queue import DbQueue
 from app.worker.runner import Worker
 
@@ -42,7 +44,7 @@ def main() -> None:
     queue = DbQueue(sessions, max_attempts=settings.worker_max_attempts, lease_seconds=settings.worker_lease_seconds)
     worker = Worker(
         queue,
-        make_demo_handler(settings.worker_demo_step_seconds, gateway),
+        make_manager_handler(Planner(gateway), DbPlanStore(sessions)),
         max_attempts=settings.worker_max_attempts,
         poll_seconds=settings.worker_poll_seconds,
         heartbeat_seconds=settings.worker_lease_seconds / 3,  # lambi LLM call ke dauran bhi lease zinda
@@ -50,7 +52,7 @@ def main() -> None:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())  # Ctrl+C par maujooda task khatam kar ke band
-    log.info("using demo handler (no AI agents yet)")
+    log.info("manager handler ready (plans only, agents are not connected yet)")
     worker.run_forever(stop)
 
 
