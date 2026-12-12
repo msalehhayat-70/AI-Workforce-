@@ -89,8 +89,10 @@ Sab endpoints ko `Authorization: Bearer <access>` chahiye. Har query user_id se 
 | GET /tasks/{id} (Day 8) | | Ab `usage: {calls, input_tokens, output_tokens, cost_usd}` bhi (sirf is task ki AI calls; calls na hon to sab 0). `result` mein demo task ke liye `summary` (AI ne request ek jumle mein dohrayi) aur `llm {provider, model, tokens, cost_usd}` aa sakte hain |
 | GET /tasks/{id}/events | `?after=<last event id>` (optional) | 200 `{items:[{id, type, message, created_at}]}`, purana pehle (max 200). Doosre ka task 404. Frontend abhi isay har 3 second poll karta hai; live SSE stream Day 13 mein |
 
-Event types: `task_created`, `task_claimed`, `task_started`, `task_progress`, `task_completed`, `task_retry_scheduled`, `task_failed`, `task_cancelled`. `payload` API se bahar nahi jata (internal).
+Event types: `task_created`, `task_claimed`, `task_started`, `task_progress`, `plan_created`, `task_completed`, `task_retry_scheduled`, `task_failed`, `task_cancelled`. `payload` API se bahar nahi jata (internal).
 
-Worker (`python -m app.worker`) task ko `queued -> planning -> running -> completed/failed` tak le jata hai. Abhi demo handler hai: result `{"demo": true, "message": ...}`.
+| GET /tasks/{id} (Day 9) | | `plan` ab `{goal, deliverable, success_criteria[], steps[{id, agent, instruction, depends_on[], expected_output}], source}` (`source`: `rules` ya `llm:<model>`), warna `null`. `steps[]` ab bharta hai: `{id, step_key, agent, instruction, depends_on[], status}`, plan ke order mein. Steps abhi `pending` rehte hain (agents nahi) |
+
+Worker (`python -m app.worker`) task ko `queued -> planning -> running -> completed/failed` tak le jata hai. Day 9 se Manager handler plan banata aur save karta hai; result `{"demo": true, "message": "Plan created. Agents are not connected yet, so the steps were not executed.", "steps": n, "plan_source": ...}`. Plan na ban sake to task `failed` (result mein `error`).
 
 Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/reports`) ooper table mein planned hain, abhi nahi bane.

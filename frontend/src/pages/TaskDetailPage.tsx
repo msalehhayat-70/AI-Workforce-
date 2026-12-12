@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } from "../api/tasks";
+import { PlanPanel } from "../components/PlanPanel";
 import { StatusChip } from "../components/StatusChip";
 import { Link } from "../lib/router";
 import { mergeEvents, POLL_MS, shouldPoll } from "../lib/polling";
@@ -196,24 +197,7 @@ export function TaskDetailPage({ id }: { id: string }) {
         )}
       </section>
 
-      <section className="panel">
-        <h2 className="panel-title">Steps</h2>
-        {t.steps.length === 0 ? (
-          <p className="muted">
-            {finished
-              ? "No steps ran for this task."
-              : "No steps yet. The manager agent will add the plan here once the workforce is connected."}
-          </p>
-        ) : (
-          <ol className="steps">
-            {t.steps.map((s) => (
-              <li key={s.id}>
-                <strong>{s.agent}</strong> — {s.instruction} <span className="muted">({s.status})</span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
+      <PlanPanel task={t} finished={finished} />
     </div>
   );
 }

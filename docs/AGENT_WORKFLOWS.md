@@ -70,6 +70,8 @@ LLM plan **suggest** karta hai, limits **code** enforce karta hai.
 
 QA har run mein lazmi hai, is liye plan mein alag se likhne ki zaroorat nahi.
 
+**Day 9 mein jo bana (asal schema):** `goal` (3+ chars), `deliverable`, `success_criteria` (1-5), `steps` (1-8). Har step: `id` (`^[a-z][a-z0-9_]{0,19}$`, jaise `s1`), `agent` (sirf research, data_analyst, content, seo, developer), `instruction` (10-1000 chars), `depends_on` (step ids), `expected_output`. Code reject karta hai: 8 se zyada steps, duplicate id, unknown agent, self-dependency, duplicate ya missing dependency, cycle. Ghalat LLM plan par ghaltiyan wapas bhej kar max 2 repair rounds. Sawal poochna (`waiting_input`) aur plan approval abhi deferred hain.
+
 ## 4. Shared state aur communication
 
 Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.

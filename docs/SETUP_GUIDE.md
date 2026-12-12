@@ -134,7 +134,7 @@ Naye terminal mein (Postgres chalta ho, `alembic upgrade head` ho chuka ho):
 
 ```bash
 cd backend
-python -m app.worker        # demo handler: har task ~4 second mein queued -> completed
+python -m app.worker        # Manager handler: task ka plan banata aur save karta hai, phir demo result ke saath completed
 ```
 
 Ek se zyada worker alag terminals mein chala kar dekhein: har task sirf ek worker uthata hai. Browser mein New task banayein aur task ka page khula rakhein: status Queued -> Planning -> Running -> Completed apne aap badalta hai aur "Activity" mein har step aata hai. Result "Demo result" kehlata hai kyunke abhi koi asli AI agent nahi chalta. Worker ko Ctrl+C se band karein: maujooda task khatam kar ke ruk jata hai.

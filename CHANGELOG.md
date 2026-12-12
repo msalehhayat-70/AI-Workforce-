@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.9.0] - 2026-12-09
+### Added (backend)
+- **Manager** (`app/manager/`): request se validated plan. `catalogue.py` (agents: research, data_analyst, content, seo, developer; max 8 steps), `plan.py` (pydantic schema, `validate_plan`, `parse_plan`, `execution_levels`), `rules.py` (offline keyword planner), `planner.py` (LLM planner with up to 2 repair rounds), `sql.py` + `store.py` (plan save), `handler.py` (worker handler)
+- Validation code mein: step limit, unique/valid ids, known agents, self-dependency, duplicate/missing dependency, cycle (Kahn). Model ka diya hua `source` ignore hota hai
+- `fake` provider par offline rules (koi LLM call/cost nahi, source `rules`); asli provider par LLM JSON (source `llm:<model>`). User ka text `<task>` tags mein
+- Plan save ek transaction mein: fenced `UPDATE tasks SET plan` (`attempts = :attempt`, status planning/running), purane `task_steps` delete, naye insert (`created_at = clock_timestamp()` taake plan ka order mehfooz rahe), event `plan_created`. Retry par duplicates nahi banti
+- Worker ab Manager handler chalata hai (`app/worker/__main__.py`). Plan error / budget / key ke masle par retry nahi (safe message ke saath `failed`); waqti LLM error par retry. Task ek imandar demo result ke saath complete hota hai ("Plan created. Agents are not connected yet, so the steps were not executed.")
+- Purana demo handler (`app/worker/handlers.py`) code mein rakha hai (tests us par chalte hain) magar worker usay ab istemal nahi karta; `AIW_WORKER_DEMO_STEP_SECONDS` ab default worker par asar nahi karta
+- Tests: `test_manager_plan.py`, `test_manager_planner.py`, `test_manager_handler.py`
+
+### Added (frontend)
+- Task page par **Plan** panel (goal, deliverable, steps count, "Made by" offline rules / AI model, "Done when" criteria) aur **Steps** panel (agent ka rang aur naam, step id, "after s1, s2", status). Steps plan ke order mein dikhte hain. Pending step "Waiting"; task khatam ho jaye to "Not run"
+- `src/lib/plan.ts`, `src/components/PlanPanel.tsx`, 9 naye unit tests (`tests/plan.test.ts`)
+
+### Fixed
+- Ek transaction mein insert hue steps ka `created_at` same hota hai, is liye API unhein random uuid order mein deti. Ab `clock_timestamp()` se insert order mehfooz hai (Postgres par verify) aur frontend plan ke order se bhi sort karta hai
+- `rule_based_plan` bohat chhote request par (1-2 characters) crash karta tha; ab goal ka default hai
+
+### Test status
+- Yahan chala aur pass: 118 Python tests (Manager 59, worker runner, LLM gateway/providers). Validator mutation checks (cycle, unknown agent, step limit tod kar dekha, tests fail hue)
+- Asal Postgres 16 par plan-save SQL: 17 checks (purana worker likh nahi sakta, steps replace hote hain duplicate nahi, rollback purane steps rakhta hai, ghalat agent aur duplicate key reject, steps ka order, task delete par CASCADE). Fencing hata kar aur order fix hata kar dekha: checks fail hue
+- 30 frontend unit tests, 92 browser checks (mock API) pass; screenshot dekh kar layout theek
+- **Aap ke PC par baqi:** `pytest` poora (FastAPI/SQLAlchemy yahan install nahi: `DbPlanStore`, `test_worker_queue.py`, config tests, tasks API), `npm run build`, asli provider par plan (`python -m app.llm` ke baad ek task), end to end (uvicorn + `python -m app.worker` + `npm run dev`)
+
 ## [0.8.0] - 2026-12-08
 ### Added (backend)
 - **LLM gateway** (`app/llm/`): ek hi raasta har LLM call ke liye. Providers: `fake` (default, koi paisa/network nahi), `gemini`, `anthropic` (REST via `httpx`, key header mein)

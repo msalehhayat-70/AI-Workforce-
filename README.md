@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.8.0, Day 8 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking and a dashboard. **The AI agents themselves are not built yet** (they start on Day 9). Today the worker runs a clearly labelled *demo* handler (it makes one small LLM call through the gateway, a free fake one by default) so you can watch the whole path from "New task" to "Completed", including token and cost tracking, work end to end. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.9.0, Day 9 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The specialist agents (Research, Writer, QA and the rest) are not built yet** (they start on Day 10 to 11). Today the worker plans the task, shows the plan and its steps in the dashboard, and then finishes with a clearly labelled *demo* result, because the steps are not executed yet. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -19,6 +19,7 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 9. [API overview](#api-overview)
 10. [Security design](#security-design)
 11. [The job queue in detail](#the-job-queue-in-detail)
+12. [The Manager in detail](#the-manager-in-detail)
 12. [Testing](#testing)
 13. [Design decisions](#design-decisions)
 14. [Roadmap](#roadmap)
@@ -54,7 +55,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.8.0)
+### Built and tested (v0.9.0)
 
 | Area | What exists |
 |---|---|
@@ -65,11 +66,12 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Job queue and worker** | Postgres as the queue (`FOR UPDATE SKIP LOCKED`), leases, fencing, retries, crash recovery, an activity log per task |
 | **Frontend** | React 19 + TypeScript dashboard: sign in / register (with an "account created" animation), overview with live system status, New task, History, Task detail with live activity and cancel. Light and dark themes, responsive, keyboard accessible |
 | **LLM gateway** | One path for every LLM call: providers behind a small interface (`fake` by default, plus Gemini and Anthropic), retry with backoff on transient errors, a per-task budget guard, and a cost log per call. Provider and prices are configuration |
-| **Demo worker** | Runs a simulated task so the whole flow is visible. Its result is labelled "Demo result" |
+| **Manager (planner)** | Turns a request into a plan (goal, deliverable, success criteria, up to 8 steps with agents and dependencies). The plan is validated in code (known agents, no cycles, no bad references, step limit) before it is saved. With the `fake` provider it uses offline rules; with a real provider the model drafts it and gets up to 2 repair rounds if validation fails. The plan and steps are saved to the database and shown on the task page |
+| **Demo result** | The planned steps are **not executed yet** (no agents). The task completes with a result labelled "Demo result" that says so |
 
 ### Planned (not built yet)
 
-Manager and plan validation (Day 9), LangGraph orchestration with parallel steps (10), Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+LangGraph orchestration with parallel steps (10), Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -111,8 +113,10 @@ flowchart LR
     FE[React dashboard] -->|REST + polling| API[FastAPI]
     API --> DB[(PostgreSQL)]
     W[Worker, python -m app.worker] -->|claim, lease, events| DB
-    W --> H[Demo handler]
-    H --> GW[LLM gateway]
+    W --> H[Manager handler]
+    H --> PL[Planner + validator]
+    PL --> GW[LLM gateway]
+    H -->|plan + steps| DB
     GW -->|usage and cost| DB
     GW --> P[Fake / Gemini / Anthropic]
 ```
@@ -134,11 +138,13 @@ sequenceDiagram
     A-->>U: 202 Accepted
     W->>D: claim oldest queued task (SKIP LOCKED, lease)
     W->>D: status running + event
-    loop each step
+    loop each checkpoint
         W->>D: heartbeat (extend lease) + progress event
     end
-    W->>D: LLM call via gateway: budget check, then usage + cost row
-    W->>D: status completed + result + event
+    W->>W: Manager plans (rules, or LLM via gateway with budget check and cost row)
+    W->>W: validate plan in code (agents, cycles, references, max 8 steps)
+    W->>D: one transaction: save plan, replace task steps, event plan_created
+    W->>D: status completed + demo result (steps not executed) + event
     U->>A: GET /tasks/{id} and /events (every 3 s)
     A-->>U: status, result, activity
 ```
@@ -181,14 +187,15 @@ ai-workforce/
 │   │   ├── schemas/            Pydantic models (auth, task)
 │   │   ├── services/           Business logic (auth_service, task_service)
 │   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
-│   │   └── worker/             sql.py, runner.py, handlers.py, queue.py, __main__.py
+│   │   ├── manager/            catalogue, plan (schema + validation), rules, planner, sql, store, handler
+│   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
 │   └── tests/
 └── frontend/
     ├── src/
     │   ├── api/                HTTP client (token handling, refresh), auth and task calls
     │   ├── auth/               AuthContext
-    │   ├── components/         AppShell, Roster, StatusChip, ThemeToggle, Logo
-    │   ├── lib/                router, theme, polling, task status helpers
+    │   ├── components/         AppShell, Roster, StatusChip, PlanPanel, ThemeToggle, Logo
+    │   ├── lib/                router, theme, polling, task status and plan helpers
     │   └── pages/              Auth, Overview, NewTask, History, TaskDetail
     └── tests/
 ```
@@ -351,7 +358,7 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 21 tests |
+| Frontend unit tests | `cd frontend && npm test` | 30 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -361,8 +368,29 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Database**: the schema SQL, constraints and migration up/down run against a real PostgreSQL 16, including tests that deliberately break a rule to prove each check can fail.
 - **Queue**: the production SQL ran against PostgreSQL 16 with 8 parallel workers over 120 tasks with no task claimed twice. As a control, the same test against a version of the query *without* `SKIP LOCKED` produced 78 duplicate claims, showing the test can detect the bug. Lease recovery, fencing, cancel, retry and exhaustion are covered too.
 - **LLM gateway**: 38 unit tests for retry, backoff, `Retry-After`, budget, cost maths and the Gemini/Anthropic request and response mapping (through a fake HTTP transport), plus 15 checks of the usage SQL on PostgreSQL 16. As a control, deliberately breaking the budget check, the retry limit, the retry itself or the usage recording makes the tests fail.
-- **Frontend**: 80 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Manager**: 53 unit tests for plan parsing and validation (unknown agent, self-dependency, duplicate or missing dependency, cycles, too many steps, bad ids, fenced or noisy JSON, a model-supplied `source` being ignored) and for the planner (repair rounds, giving up with a safe message, the offline rules for any text), plus 6 handler tests with the worker. The validator was deliberately broken (cycle check, unknown-agent check, step limit) to prove the tests fail when it is wrong. The plan-saving SQL ran against PostgreSQL 16 (17 checks: an old worker cannot write, steps are replaced and never duplicated, a rolled-back save keeps the previous steps, a bad agent or duplicate key is rejected, steps keep plan order, deleting a task removes its steps); removing the fencing or the order fix made those checks fail.
+- **Frontend**: 92 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
+
+---
+
+## The Manager in detail
+
+Code in `backend/app/manager/`.
+
+**What a plan is.** A JSON object: `goal`, `deliverable`, 1 to 5 `success_criteria`, and 1 to 8 `steps`. Each step has an `id` (`s1`, `s2`, ...), an `agent`, an `instruction` (10 to 1000 characters), `depends_on` (a list of step ids) and an `expected_output`. Plannable agents: `research`, `data_analyst`, `content`, `seo`, `developer`. QA is not a step; it will run automatically on every result.
+
+**Two ways to make a plan.**
+- With the free `fake` provider (the default) the Manager uses *offline keyword rules*: no model, no network, no cost. Words such as "research", "analyse", "SEO", "code" and "write" choose the agents; the writer depends on the research, data and SEO steps that exist. The plan is labelled "Offline rules" in the UI.
+- With a real provider the model is asked for the JSON plan (your text is wrapped in `<task>` tags so it is treated as data). The call goes through the LLM gateway, so budget checks and cost logging apply.
+
+**Validation in code** (`plan.py`): at most 8 steps; unique, well-formed ids; every agent known; no step depends on itself; no duplicate or missing dependency; no cycle (Kahn's algorithm). If the model's plan is invalid, the exact errors are sent back and the model gets up to 2 repair rounds. If it still fails, the task fails with a short, safe message and nothing internal is shown. Any `source` field the model writes is ignored; the code sets it.
+
+**Parallel levels.** `execution_levels(plan)` groups steps whose dependencies are all done, so independent steps can run together. Day 10 uses this; today nothing is executed.
+
+**Saving.** One transaction: update `tasks.plan` (fenced by the attempt number), delete old `task_steps`, insert the new ones in plan order, add a `plan_created` event. Then the task completes with a demo result that says the steps were not executed.
+
+**Not built yet:** clarification questions (`waiting_input`) and plan approval before running are designed but deferred.
 
 ---
 
@@ -375,7 +403,9 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 5. **Plain CSS and a small custom router instead of Tailwind/shadcn and react-router.** Fewer dependencies and a UI that can be exercised in a browser during authoring. The router is isolated in one file and can be swapped later.
 6. **Access token in memory, refresh token in an httpOnly cookie.** Script injection cannot read either; the Vite dev proxy keeps the cookie same-origin.
 7. **Polling now, SSE later.** The task page polls every 3 seconds (and stops once the task finishes). A server-sent-events stream replaces this on Day 13 because the data flows one way, server to browser.
-8. **Honest placeholders.** The demo worker and its "Demo result" are labelled as simulated, and the New task page says the agents are not connected yet.
+8. **Honest placeholders.** The "Demo result" is labelled as simulated, and the New task page says the agents are not connected yet. Planned steps show "Waiting" while the task runs and "Not run" once it has finished, never a made-up "done".
+9. **The model suggests, the code decides.** The Manager's plan is validated in code (known agents, no cycles, at most 8 steps). QA and the Manager are not plannable steps: QA will run automatically on every result.
+10. **Plan and steps are saved in one transaction, fenced.** A worker that lost its task (cancelled, or taken over) cannot write a plan; a retry replaces the old steps instead of adding duplicates.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -393,8 +423,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 6 | Tasks: API, history, New task page | Done |
 | 7 | Queue: worker, events | Done |
 | 8 | LLM gateway: fake and real provider, cost log | Done |
-| 9 | Manager: planner, plan validation | Next |
-| 10 | Graph: shared state, parallel execution | Planned |
+| 9 | Manager: planner, plan validation | Done |
+| 10 | Graph: shared state, parallel execution | Next |
 | 11 | Research agent: search, fetch, sources | Planned |
 | 12 | Writer and QA: revision loop | Planned |
 | 13 | Live UI: SSE, agent graph, timeline | Planned |
