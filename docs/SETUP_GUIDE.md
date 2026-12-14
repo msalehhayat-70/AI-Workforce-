@@ -134,12 +134,12 @@ Naye terminal mein (Postgres chalta ho, `alembic upgrade head` ho chuka ho):
 
 ```bash
 cd backend
-python -m app.worker        # Manager handler: task ka plan banata aur save karta hai, phir demo result ke saath completed
+python -m app.worker        # Manager handler: plan banata, save karta aur graph ki tarah (simulated) chalata hai, phir demo result ke saath completed
 ```
 
 Ek se zyada worker alag terminals mein chala kar dekhein: har task sirf ek worker uthata hai. Browser mein New task banayein aur task ka page khula rakhein: status Queued -> Planning -> Running -> Completed apne aap badalta hai aur "Activity" mein har step aata hai. Result "Demo result" kehlata hai kyunke abhi koi asli AI agent nahi chalta. Worker ko Ctrl+C se band karein: maujooda task khatam kar ke ruk jata hai.
 
-Worker ki settings (sab optional, `.env` mein): `AIW_WORKER_POLL_SECONDS` (2), `AIW_WORKER_LEASE_SECONDS` (60), `AIW_WORKER_MAX_ATTEMPTS` (3), `AIW_WORKER_DEMO_STEP_SECONDS` (1).
+Worker ki settings (sab optional, `.env` mein): `AIW_WORKER_POLL_SECONDS` (2), `AIW_WORKER_LEASE_SECONDS` (60), `AIW_WORKER_MAX_ATTEMPTS` (3), `AIW_WORKER_DEMO_STEP_SECONDS` (1, ek simulated step ka waqt), `AIW_WORKER_MAX_PARALLEL_STEPS` (3, ek task ke kitne independent steps ek saath chalen). Day 10 se worker plan banane ke baad steps chalata hai: Activity mein `Step s1 (research) started.` jaisi lines dekhein; independent steps (jaise research aur data analyst) ek saath shuru hote hain.
 
 ### Worker tests (alag test database)
 

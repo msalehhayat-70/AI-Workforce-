@@ -32,6 +32,8 @@ ai-workforce/
 
 Day 3 mein jo files add hui: `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial.py`, `backend/alembic/sql/0001_initial_up.sql` / `_down.sql`, `app/db/sqlfile.py`, `tests/schema_checks.sql`, `tests/test_sqlfile.py`, `tests/test_schema_parity.py`.
 
+Day 10 mein add/badli: `app/graph/{__init__,state,runner,executor,sql,store}.py`, `app/manager/handler.py` (plan chalana), `app/worker/__main__.py`, `app/core/config.py` (0.10.0, `worker_max_parallel_steps`), `.env.example`, `tests/{test_graph_executor,test_manager_handler}.py`; frontend: `src/lib/plan.ts` (Simulated label), `src/components/PlanPanel.tsx`, `src/styles.css`, `tests/plan.test.ts`, `package.json`.
+
 Day 9 mein add/badli: `app/manager/{__init__,catalogue,plan,rules,planner,sql,store,handler}.py`, `app/worker/__main__.py` (Manager handler), `app/core/config.py` (version 0.9.0), `tests/{test_manager_plan,test_manager_planner,test_manager_handler}.py`; frontend: `src/lib/plan.ts`, `src/components/PlanPanel.tsx`, `src/pages/TaskDetailPage.tsx`, `src/styles.css`, `tests/plan.test.ts`, `package.json` (test script, 0.9.0).
 
 Day 8 mein add/badli: `app/llm/{models,errors,pricing,gateway,sql,store,factory,check,__main__}.py`, `app/llm/providers/{base,http,fake,gemini,anthropic}.py`, `app/worker/{runner,handlers,__main__}.py` (PermanentFailure, background heartbeat, gateway), `app/core/config.py` (LLM settings), `app/schemas/task.py` + `app/services/task_service.py` + `app/api/tasks.py` (usage), `tests/{test_llm_gateway,test_llm_providers}.py` (+ badle: `test_worker_runner`, `test_task_schemas`, `test_tasks_api`, `test_config`), `.env.example`; frontend: `src/lib/taskStatus.ts` (formatCost), `src/pages/TaskDetailPage.tsx` (AI usage panel).

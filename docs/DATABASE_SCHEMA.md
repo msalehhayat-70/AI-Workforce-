@@ -42,7 +42,7 @@ Har table mein `id uuid` primary key aur `created_at timestamptz` hoga (`events.
 | users | email (unique), password_hash, name, role, is_active |
 | refresh_tokens | user_id FK, token_hash, expires_at, revoked_at |
 | tasks | user_id FK, title, request, status, plan jsonb, result jsonb, budget_usd, locked_until, attempts, completed_at |
-| task_steps | (Day 9 se Manager bharta hai: har plan step ek row, `step_key` = plan ka id, `agent` plannable 5 mein se, `depends_on` = step ids ka jsonb array, status `pending` jab tak agents nahi; retry par purani rows delete ho kar dobara banti hain; created_at = insert order) task_id FK, step_key, agent, instruction, depends_on jsonb, status, output jsonb, retry_count, error, started_at, finished_at |
+| task_steps | (Day 9 se Manager bharta hai: har plan step ek row, `step_key` = plan ka id, `agent` plannable 5 mein se, `depends_on` = step ids ka jsonb array, status `pending` jab tak agents nahi; retry par purani rows delete ho kar dobara banti hain; Day 10 se status chalta hai: `pending -> running` (started_at) `-> completed` (output, finished_at) / `failed` (error) ya `pending -> skipped` (error = wajah); parallel steps alag rows hain, is liye ek dusre ko block nahi karte; created_at = insert order) task_id FK, step_key, agent, instruction, depends_on jsonb, status, output jsonb, retry_count, error, started_at, finished_at |
 | events | task_id FK, step_id FK null, type, message, payload jsonb |
 | llm_usage | task_id FK, step_id FK, provider, model, input_tokens, output_tokens, cost_usd numeric, latency_ms |
 | tool_calls | step_id FK, tool_name, input jsonb, output_summary, status, latency_ms |

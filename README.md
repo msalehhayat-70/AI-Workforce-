@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.9.0, Day 9 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The specialist agents (Research, Writer, QA and the rest) are not built yet** (they start on Day 10 to 11). Today the worker plans the task, shows the plan and its steps in the dashboard, and then finishes with a clearly labelled *demo* result, because the steps are not executed yet. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.10.0, Day 10 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The specialist agents (Research, Writer, QA and the rest) are not built yet** (they start on Day 11). Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but each step is a *simulation* with no AI behind it, so the task finishes with a clearly labelled *demo* result and the steps show "Simulated", never "Done". With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -20,6 +20,7 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 10. [Security design](#security-design)
 11. [The job queue in detail](#the-job-queue-in-detail)
 12. [The Manager in detail](#the-manager-in-detail)
+13. [The graph executor in detail](#the-graph-executor-in-detail)
 12. [Testing](#testing)
 13. [Design decisions](#design-decisions)
 14. [Roadmap](#roadmap)
@@ -55,7 +56,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.9.0)
+### Built and tested (v0.10.0)
 
 | Area | What exists |
 |---|---|
@@ -67,11 +68,12 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Frontend** | React 19 + TypeScript dashboard: sign in / register (with an "account created" animation), overview with live system status, New task, History, Task detail with live activity and cancel. Light and dark themes, responsive, keyboard accessible |
 | **LLM gateway** | One path for every LLM call: providers behind a small interface (`fake` by default, plus Gemini and Anthropic), retry with backoff on transient errors, a per-task budget guard, and a cost log per call. Provider and prices are configuration |
 | **Manager (planner)** | Turns a request into a plan (goal, deliverable, success criteria, up to 8 steps with agents and dependencies). The plan is validated in code (known agents, no cycles, no bad references, step limit) before it is saved. With the `fake` provider it uses offline rules; with a real provider the model drafts it and gets up to 2 repair rounds if validation fails. The plan and steps are saved to the database and shown on the task page |
-| **Demo result** | The planned steps are **not executed yet** (no agents). The task completes with a result labelled "Demo result" that says so |
+| **Graph executor** | Runs a validated plan as a dependency graph: a step starts as soon as its own dependencies finish, independent steps run in parallel (limit `AIW_WORKER_MAX_PARALLEL_STEPS`, default 3), a step receives only its dependencies' outputs, a failed step makes its dependents skip while other branches continue, and every step change plus its event is saved fenced and in one transaction. Cancelling stops the run |
+| **Demo result** | The steps are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
 ### Planned (not built yet)
 
-LangGraph orchestration with parallel steps (10), Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -117,6 +119,9 @@ flowchart LR
     H --> PL[Planner + validator]
     PL --> GW[LLM gateway]
     H -->|plan + steps| DB
+    H --> EX[Graph executor]
+    EX -->|parallel steps| R[Step runner: simulated now, agents later]
+    EX -->|step status + events| DB
     GW -->|usage and cost| DB
     GW --> P[Fake / Gemini / Anthropic]
 ```
@@ -144,7 +149,12 @@ sequenceDiagram
     W->>W: Manager plans (rules, or LLM via gateway with budget check and cost row)
     W->>W: validate plan in code (agents, cycles, references, max 8 steps)
     W->>D: one transaction: save plan, replace task steps, event plan_created
-    W->>D: status completed + demo result (steps not executed) + event
+    loop steps whose dependencies are done (parallel where independent)
+        W->>D: step running + event (fenced)
+        W->>W: runner executes the step (simulated for now)
+        W->>D: step completed / failed / skipped + event (fenced)
+    end
+    W->>D: status completed + demo result (steps simulated) + event
     U->>A: GET /tasks/{id} and /events (every 3 s)
     A-->>U: status, result, activity
 ```
@@ -188,6 +198,7 @@ ai-workforce/
 │   │   ├── services/           Business logic (auth_service, task_service)
 │   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
 │   │   ├── manager/            catalogue, plan (schema + validation), rules, planner, sql, store, handler
+│   │   ├── graph/              state (shared state), executor, runner (step runner interface + simulated), sql, store
 │   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
 │   └── tests/
 └── frontend/
@@ -358,7 +369,7 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 30 tests |
+| Frontend unit tests | `cd frontend && npm test` | 31 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -369,7 +380,8 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Queue**: the production SQL ran against PostgreSQL 16 with 8 parallel workers over 120 tasks with no task claimed twice. As a control, the same test against a version of the query *without* `SKIP LOCKED` produced 78 duplicate claims, showing the test can detect the bug. Lease recovery, fencing, cancel, retry and exhaustion are covered too.
 - **LLM gateway**: 38 unit tests for retry, backoff, `Retry-After`, budget, cost maths and the Gemini/Anthropic request and response mapping (through a fake HTTP transport), plus 15 checks of the usage SQL on PostgreSQL 16. As a control, deliberately breaking the budget check, the retry limit, the retry itself or the usage recording makes the tests fail.
 - **Manager**: 53 unit tests for plan parsing and validation (unknown agent, self-dependency, duplicate or missing dependency, cycles, too many steps, bad ids, fenced or noisy JSON, a model-supplied `source` being ignored) and for the planner (repair rounds, giving up with a safe message, the offline rules for any text), plus 6 handler tests with the worker. The validator was deliberately broken (cycle check, unknown-agent check, step limit) to prove the tests fail when it is wrong. The plan-saving SQL ran against PostgreSQL 16 (17 checks: an old worker cannot write, steps are replaced and never duplicated, a rolled-back save keeps the previous steps, a bad agent or duplicate key is rejected, steps keep plan order, deleting a task removes its steps); removing the fencing or the order fix made those checks fail.
-- **Frontend**: 92 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Graph executor**: 17 tests with real threads and a fake database: two independent steps must be inside the runner at the same moment (a barrier fails otherwise), dependent steps never overlap, the parallel limit holds, a step starts as soon as its own dependencies finish (without waiting for unrelated slow steps), a step receives only its dependencies' outputs, a failure skips dependents but sibling branches finish, unexpected errors are hidden from the user, and cancel or a lost lease stops the run (even during a long step). Deliberately breaking parallelism, the skip rule, the parallel limit, the readiness check, the cancel check or the refused-write check made tests fail. The step SQL ran against PostgreSQL 16 (16 checks, including 4 separate connections finishing steps at once and 4 racing to finish the same step, where exactly one wins); removing the fencing, the status guard or the task-status gate made checks fail.
+- **Frontend**: 94 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
@@ -394,6 +406,24 @@ Code in `backend/app/manager/`.
 
 ---
 
+## The graph executor in detail
+
+Code in `backend/app/graph/`.
+
+**Scheduling.** After the plan is saved, `run_plan` keeps a set of pending steps. On every pass it (1) skips any step whose dependency failed or was skipped, (2) starts every step whose dependencies have all completed, up to the parallel limit, (3) waits for any running step to finish (checking for cancellation twice a second) and records the result. A step does not wait for unrelated slower steps.
+
+**Shared state** (`state.py`). Outputs are stored per step id under a lock. A step is handed only the outputs of the steps it depends on, which keeps prompts small and agents from reading what they should not. Parallel steps write only their own key, so they cannot overwrite each other.
+
+**Failure.** A runner raises `StepFailed("safe message")` for an expected failure; any other exception is logged and shown to the user only as "The step failed." The step is marked `failed`, the steps that depend on it are marked `skipped` (with the reason), and independent branches finish. If any step failed, the task fails with a short count, because step-level retry is planned for Day 16.
+
+**Cancel and takeover.** Every step write is fenced by the task's attempt number and requires the task to still be `planning` or `running`, and a step can only move `pending -> running -> completed/failed` or `pending -> skipped`. If a write is refused (task cancelled, or taken over by another worker) the executor stops starting steps and the worker discards its result. A step that is already running cannot be killed (Python threads), so real agents must check for cancellation themselves.
+
+**Runner interface.** `StepRunner.run(step, inputs) -> output`. Today `SimulatedRunner` waits a moment and returns `{"simulated": true, ...}`. The real agents implement the same interface from Day 11.
+
+**Activity.** Each step transition adds an event (`step_started`, `step_completed`, `step_failed`, `step_skipped`), so you can watch parallel steps start together in the Activity panel.
+
+---
+
 ## Design decisions
 
 1. **API and worker are separate processes.** Agent runs take minutes; running them in a request would time out. The API only writes jobs; the worker executes them.
@@ -406,6 +436,7 @@ Code in `backend/app/manager/`.
 8. **Honest placeholders.** The "Demo result" is labelled as simulated, and the New task page says the agents are not connected yet. Planned steps show "Waiting" while the task runs and "Not run" once it has finished, never a made-up "done".
 9. **The model suggests, the code decides.** The Manager's plan is validated in code (known agents, no cycles, at most 8 steps). QA and the Manager are not plannable steps: QA will run automatically on every result.
 10. **Plan and steps are saved in one transaction, fenced.** A worker that lost its task (cancelled, or taken over) cannot write a plan; a retry replaces the old steps instead of adding duplicates.
+11. **A small graph executor instead of LangGraph (for now).** LangGraph could not be installed in the authoring environment, so it could not be run or tested there. Rather than ship untested LangGraph code, the executor is a small dependency-free scheduler with `StepRunner` and `StepSink` interfaces that real agents (and, later, a LangGraph wrapper with checkpointing) can plug into. State is shared through `SharedState`; each parallel step writes only its own key.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -424,8 +455,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 7 | Queue: worker, events | Done |
 | 8 | LLM gateway: fake and real provider, cost log | Done |
 | 9 | Manager: planner, plan validation | Done |
-| 10 | Graph: shared state, parallel execution | Next |
-| 11 | Research agent: search, fetch, sources | Planned |
+| 10 | Graph: shared state, parallel execution | Done |
+| 11 | Research agent: search, fetch, sources | Next |
 | 12 | Writer and QA: revision loop | Planned |
 | 13 | Live UI: SSE, agent graph, timeline | Planned |
 | 14 | Data Analyst: upload, analysis, charts | Planned |

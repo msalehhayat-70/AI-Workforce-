@@ -54,10 +54,14 @@ const STEP_LABEL: Record<string, string> = {
   skipped: "Skipped",
 };
 
-/** Task khatam ho chuka ho aur step abhi bhi pending ho to wo chala hi nahi: "Waiting" jhoot hota. */
-export function stepStatusLabel(status: string, taskStatus: TaskStatus): string {
+/**
+ * Task khatam ho chuka ho aur step abhi bhi pending ho to wo chala hi nahi: "Waiting" jhoot hota.
+ * `simulated`: task ka result "demo" hai, yani koi asli agent nahi chala: "Done" ki jagah "Simulated" (warna jhoota daawa).
+ */
+export function stepStatusLabel(status: string, taskStatus: TaskStatus, simulated = false): string {
   const finished = taskStatus === "completed" || taskStatus === "failed" || taskStatus === "cancelled";
   if (status === "pending" && finished) return "Not run";
+  if (status === "completed" && simulated) return "Simulated";
   return STEP_LABEL[status] ?? status;
 }
 

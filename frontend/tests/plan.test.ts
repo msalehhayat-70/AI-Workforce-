@@ -48,6 +48,14 @@ test("a pending step of a finished task is Not run, not Waiting", () => {
   assert.equal(stepStatusLabel("weird", "running"), "weird");
 });
 
+test("a completed step of a demo task is Simulated, never Done", () => {
+  assert.equal(stepStatusLabel("completed", "completed", true), "Simulated");
+  assert.equal(stepStatusLabel("completed", "completed", false), "Done");
+  assert.equal(stepStatusLabel("skipped", "failed", true), "Skipped");
+  assert.equal(stepStatusLabel("failed", "failed", true), "Failed");
+  assert.equal(stepStatusLabel("pending", "completed", true), "Not run");
+});
+
 test("dependsLabel", () => {
   assert.equal(dependsLabel([]), "");
   assert.equal(dependsLabel(["s1", "s2"]), "after s1, s2");

@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.10.0] - 2026-12-09
+### Added (backend)
+- **Graph executor** (`app/graph/`): plan ko dependency graph ki tarah chalata hai. Jo step ready ho (uski saari dependencies complete) foran shuru, independent steps parallel (`AIW_WORKER_MAX_PARALLEL_STEPS`, default 3). `executor.py`, `state.py` (SharedState: har step sirf apni key mein likhta hai, step ko sirf apni dependencies ke outputs milte hain), `runner.py` (`StepRunner` interface, `StepFailed`, `SimulatedRunner`), `sql.py` + `store.py` (`DbStepSink`)
+- Step fail ho to us par depend karne wale steps `skipped` (wajah ke saath); baqi independent branches chalti rehti hain. Koi step fail ho to task `failed` (chhota count message; step-level retry Day 16)
+- Step ki har tabdeeli fenced (`attempts = :attempt`, task `planning`/`running`) aur status guarded (`pending -> running -> completed/failed`, `pending -> skipped`); tabdeeli + event ek transaction mein. Naye events: `step_started`, `step_completed`, `step_failed`, `step_skipped`
+- Cancel/takeover: write refuse ho to executor ruk jata hai (`TaskAborted`); lambe step ke dauran bhi cancel 0.5s mein pakra jata hai
+- Worker ab plan banane ke baad usay chalata hai; result `{demo, steps, plan_source, simulated_steps, max_parallel_steps, message: "Plan created and every step was simulated. No real AI agents ran yet."}`. `make_manager_handler(..., runner, sink_factory, max_parallel)`; runner na diya ho to purana plan-only raasta
+- Setting `AIW_WORKER_MAX_PARALLEL_STEPS` (`.env.example` mein bhi); version 0.10.0
+- Tests: `test_graph_executor.py` (17), `test_manager_handler.py` (4 naye)
+- **Faisla:** LangGraph is environment mein install nahi ho saka, is liye test ke baghair us ka code nahi likha. Chhota dependency-free executor banaya jis ke interfaces par asli agents (aur baad mein LangGraph wrapper + checkpointing) lag sakte hain
+
+### Added (frontend)
+- Demo task ke completed steps "Simulated" dikhte hain ("Done" nahi, kyunke koi asli agent nahi chala); `skipped`/`failed` steps ka alag label aur rang
+- 1 naya unit test (31 total)
+
+### Test status
+- Yahan chala aur pass: 139 Python tests (graph executor 17, manager, worker runner, LLM gateway/providers). Asal threads par: do independent steps ek saath andar hone chahiye (barrier), dependent steps overlap nahi karte, parallel limit, ready hote hi shuru, failure par skip, cancel. **Mutation checks:** parallelism, skip rule, limit, readiness check, cancel check, refused-write check tod kar dekha, har dafa tests fail hue
+- Asal Postgres 16 par step SQL: 16 checks (fencing, status transitions, cancelled task reject, event step_id aur step delete par event rehta hai, 4 alag connections ek saath alag steps khatam karte hain, 4 connections ek hi step par race: sirf ek jeetta hai). Fencing, status guard, task-status gate hata kar dekha: checks fail hue
+- 31 frontend unit tests, 94 browser checks (mock API) pass
+- **Aap ke PC par baqi:** `pytest` poora (FastAPI/SQLAlchemy yahan install nahi: `DbStepSink`, `test_worker_queue.py`, config tests, tasks API), `npm run build`, end to end (uvicorn + `python -m app.worker` + `npm run dev`: Activity mein independent steps ek saath start hone chahiye), asli provider par plan
+
 ## [0.9.0] - 2026-12-09
 ### Added (backend)
 - **Manager** (`app/manager/`): request se validated plan. `catalogue.py` (agents: research, data_analyst, content, seo, developer; max 8 steps), `plan.py` (pydantic schema, `validate_plan`, `parse_plan`, `execution_levels`), `rules.py` (offline keyword planner), `planner.py` (LLM planner with up to 2 repair rounds), `sql.py` + `store.py` (plan save), `handler.py` (worker handler)

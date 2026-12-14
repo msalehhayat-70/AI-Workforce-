@@ -725,4 +725,6 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .step-running { color: var(--primary); }
 .step-completed { color: var(--ok); }
 .step-failed { color: var(--danger); }
+.step-skipped { color: var(--warn); }
+.step-completed.is-simulated { color: var(--ink-2); }
 .plan-step-text { margin: 4px 0 0; overflow-wrap: anywhere; }

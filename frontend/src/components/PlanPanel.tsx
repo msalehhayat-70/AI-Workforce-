@@ -5,6 +5,7 @@ import { agentColorVar, agentLabel, dependsLabel, orderSteps, parsePlan, sourceL
 export function PlanPanel({ task, finished }: { task: TaskDetail; finished: boolean }) {
   const plan = parsePlan(task.plan);
   const steps = orderSteps(task.steps, task.plan);
+  const simulated = task.result?.["demo"] === true;
 
   return (
     <>
@@ -50,7 +51,7 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
                     <span className="agent-tag">{agentLabel(s.agent)}</span>
                     <span className="plan-step-key">{s.step_key}</span>
                     {after && <span className="muted plan-step-after">{after}</span>}
-                    <span className={`step-status step-${s.status}`}>{stepStatusLabel(s.status, task.status)}</span>
+                    <span className={`step-status step-${s.status}${simulated && s.status === "completed" ? " is-simulated" : ""}`}>{stepStatusLabel(s.status, task.status, simulated)}</span>
                   </div>
                   <p className="plan-step-text">{s.instruction}</p>
                 </li>
