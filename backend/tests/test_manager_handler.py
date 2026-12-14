@@ -69,3 +69,57 @@ def test_lost_task_does_not_complete():
     q, s = FakeQueue([claim()]), Store(ok=False)  # save wapas False: cancel/takeover
     worker(q, make_manager_handler(RulesPlanner(), s)).run_once()
     assert "complete" not in kinds(q) and "fail" not in kinds(q)
+
+
+# ---- Day 10: plan ko graph ki tarah chalana
+from app.graph.runner import SimulatedRunner, StepFailed  # noqa: E402
+from tests.test_graph_executor import Sink  # noqa: E402
+
+
+class Failing(SimulatedRunner):
+    def __init__(self, bad):
+        super().__init__(0, sleep=lambda s: None)
+        self.bad = bad
+
+    def run(self, step, inputs):
+        if step.agent == self.bad:
+            raise StepFailed("boom")
+        return super().run(step, inputs)
+
+
+def _run(request, runner, sink=None, store=None, planner=None):
+    sink = sink or Sink()
+    q = FakeQueue([claim(request=request)])
+    h = make_manager_handler(planner or RulesPlanner(), store or Store(), runner, lambda c: sink, max_parallel=3)
+    worker(q, h).run_once()
+    return q, sink
+
+
+def test_plan_is_executed_and_result_says_simulated():
+    q, sink = _run("Research solar panels and analyse the prices, then write a post", SimulatedRunner(0, sleep=lambda s: None))
+    kind, result = q.log[-1]
+    assert kind == "complete" and result["demo"] is True
+    assert "simulated" in result["message"] and "No real AI agents" in result["message"]
+    assert result["simulated_steps"] == result["steps"] == len(sink.kinds("finished"))
+    assert result["max_parallel_steps"] >= 2  # research aur data_analyst independent hain
+    assert "Running the plan" in [e[1] for e in q.log if e[0] == "beat"]
+
+
+def test_failed_step_fails_the_task_permanently_with_a_safe_message():
+    q, sink = _run("Research solar panels then write a post", Failing("research"))
+    assert kinds(q)[-1] == "fail" and "requeue" not in kinds(q) and "complete" not in kinds(q)
+    assert q.log[-1][1] == "1 step failed and 1 could not run."
+    assert sink.kinds("skipped")
+
+
+def test_cancel_during_run_does_not_complete_the_task():
+    q = FakeQueue([claim(request="Research solar panels then write a post")], lose_after=3)
+    s = Sink(refuse_start="s2")  # doosra step shuru karte waqt task ab hamara nahi
+    worker(q, make_manager_handler(RulesPlanner(), Store(), SimulatedRunner(0, sleep=lambda x: None), lambda c: s)).run_once()
+    assert "complete" not in kinds(q) and "fail" not in kinds(q)
+
+
+def test_without_a_runner_steps_are_not_executed():
+    q = FakeQueue([claim()])
+    worker(q, make_manager_handler(RulesPlanner(), Store())).run_once()
+    assert "not executed" in q.log[-1][1]["message"] and "simulated_steps" not in q.log[-1][1]

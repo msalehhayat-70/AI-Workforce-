@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.9.0"
+    version: str = "0.10.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -30,6 +30,7 @@ class Settings(BaseSettings):
     worker_lease_seconds: int = 60  # worker mar jaye to itni der baad task koi aur utha sakta hai
     worker_max_attempts: int = 3  # ek task par zyada se zyada itni koshishen
     worker_demo_step_seconds: float = 1.0  # demo handler ke har step ka waqt
+    worker_max_parallel_steps: int = 3  # ek task ke itne independent steps ek saath chal sakte hain
     # LLM gateway. Default "fake": koi network/paisa nahi. Asli provider ke liye key, model aur price .env mein dein.
     llm_provider: Literal["fake", "gemini", "anthropic"] = "fake"
     llm_model: str = ""  # fake ke liye khali chalta hai; asli provider ke liye lazmi
