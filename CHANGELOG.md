@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.11.0] - 2026-12-11
+### Added (backend)
+- **Research agent** (`app/agents/research.py`): step ki instruction se 1-3 search queries, web search, URL se de-duplicate (max 8 sources, ids S1..Sn), phir model se JSON summary (summary, findings jin ke saath source ids, gaps). **Code check karta hai:** maujood na hone wale source ids hata diye jate hain, bina source wali finding gir jati hai, sizes capped; ghalat jawab par ek repair round, phir saaf message ke saath step fail
+- **Search** (`app/search/`): `fake` (offline, `.invalid` addresses, default) aur `tavily` (`POST api.tavily.com/search`, Bearer key, `include_raw_content: text`). Non-http(s) / password wale / khali URLs drop. Errors: 401 key, 432/433 limit, 429/5xx retryable (Retry-After); messages mein key kabhi nahi
+- **Hamara server search results ke URLs par khud request nahi bhejta** (Tavily page ka text deta hai): SSRF ka rasta hi nahi. Direct fetcher (DNS pinning ke saath) baad ke liye
+- Web text untrusted: `<source>` tags ke andar, andar ke tags neutralise, model ko hidayat par amal na karne ko kaha jata hai
+- `app/agents/router.py` (`AgentRouter`): research asli agent par, baqi agents abhi simulated. `make_manager_handler(..., runner_factory)`: runner task-wise banta hai (agent ko apna task id milta hai)
+- Result ab imandar: `real_steps`, `simulated_steps`, `demo` sirf tab true jab koi step simulated ho; message mein asli aur simulated steps ka hisaab. `RunSummary.simulated`
+- API: `StepOut` mein `output` aur `error` (sirf task ke malik ko dikhte hain)
+- Settings: `AIW_SEARCH_PROVIDER`, `AIW_TAVILY_API_KEY`, `AIW_SEARCH_RESULTS_PER_QUERY`, `AIW_SEARCH_TIMEOUT_SECONDS`; worker `tavily` par key ke baghair shuru nahi hota; version 0.11.0
+- Tests: `test_search.py` (26), `test_research_agent.py` (25), `test_manager_handler.py` (3 naye), `test_task_schemas.py` (1 naya, yahan chala nahi)
+
+### Added (frontend)
+- Research step ke neeche "Research findings": summary, findings par citation chips, "Not covered", sources ki list (title + snippet). Links sirf http(s), `rel="noopener noreferrer nofollow"`, `javascript:` waghera link nahi banta. Fake data par "Sample data only" banner aur step "Simulated"; asli research par "Done"
+- Step ka apna `simulated` flag use hota hai (task ka demo flag sirf purane data ke liye). Failed/skipped step ki wajah dikhti hai
+- `src/lib/research.ts` (har cheez validate hoti hai), `tests/research.test.ts` (4 naye, 35 total)
+
+### Test status
+- Yahan chala aur pass: 193 Python tests (search 26, research agent 25, manager, graph, runner, LLM). **Mutation checks:** source-id check, no-source rule, tag defanging, URL de-dupe, simulated flag, URL scheme check, `is_http_url` tod kar dekha: har dafa tests fail hue
+- 35 frontend unit tests, 103 browser checks (mock API), screenshot dekh kar layout theek
+- **Yahan test NAHI hua:** asli Tavily call (is environment mein network/key nahi): request/response docs ke mutabiq likhe hain magar live service par chale nahi
+- **Aap ke PC par baqi:** `pytest` poora (FastAPI/SQLAlchemy yahan install nahi: `StepOut` ka naya test, tasks API, config), `npm run build`, end to end; asli test ke liye `.env` mein `AIW_SEARCH_PROVIDER=tavily`, `AIW_TAVILY_API_KEY`, asli LLM key, phir ek research wala task
+
 ## [0.10.0] - 2026-12-09
 ### Added (backend)
 - **Graph executor** (`app/graph/`): plan ko dependency graph ki tarah chalata hai. Jo step ready ho (uski saari dependencies complete) foran shuru, independent steps parallel (`AIW_WORKER_MAX_PARALLEL_STEPS`, default 3). `executor.py`, `state.py` (SharedState: har step sirf apni key mein likhta hai, step ko sirf apni dependencies ke outputs milte hain), `runner.py` (`StepRunner` interface, `StepFailed`, `SimulatedRunner`), `sql.py` + `store.py` (`DbStepSink`)

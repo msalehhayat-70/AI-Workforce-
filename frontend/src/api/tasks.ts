@@ -21,6 +21,8 @@ export interface TaskStep {
   instruction: string;
   status: string;
   depends_on: unknown[];
+  output?: Record<string, unknown> | null;
+  error?: string | null;
 }
 
 export interface TaskUsage {

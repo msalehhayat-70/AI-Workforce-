@@ -728,3 +728,15 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .step-skipped { color: var(--warn); }
 .step-completed.is-simulated { color: var(--ink-2); }
 .plan-step-text { margin: 4px 0 0; overflow-wrap: anywhere; }
+
+/* Day 11: Research output */
+.step-error { margin: 4px 0 0; color: var(--danger); font-size: 14px; }
+.research { margin-top: 8px; }
+.research > summary { cursor: pointer; font-weight: 600; }
+.research-summary { margin: 8px 0; overflow-wrap: anywhere; }
+.research-findings { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.sample-banner { margin: 8px 0 0; padding: 6px 10px; border-left: 3px solid var(--warn); background: var(--surface-2, transparent); font-size: 14px; }
+.cite { display: inline-block; min-width: 24px; padding: 0 5px; margin-right: 2px; border-radius: 4px; font-size: 12px; font-weight: 600; text-align: center; text-decoration: none; background: var(--line); color: var(--ink); }
+.research-sources { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }
+.research-sources a { overflow-wrap: anywhere; }
+.source-snippet { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }

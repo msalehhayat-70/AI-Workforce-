@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.10.0, Day 10 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The specialist agents (Research, Writer, QA and the rest) are not built yet** (they start on Day 11). Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but each step is a *simulation* with no AI behind it, so the task finishes with a clearly labelled *demo* result and the steps show "Simulated", never "Done". With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.11.0, Day 11 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The first specialist agent, Research, is built** (web search, sources, a summary whose every claim cites a source). **The other agents (Writer, QA, Data Analyst, SEO, Developer) are not built yet** (Day 12 onward) and their steps are still simulated. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but only research steps do real work; every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -21,11 +21,12 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 11. [The job queue in detail](#the-job-queue-in-detail)
 12. [The Manager in detail](#the-manager-in-detail)
 13. [The graph executor in detail](#the-graph-executor-in-detail)
-12. [Testing](#testing)
-13. [Design decisions](#design-decisions)
-14. [Roadmap](#roadmap)
-15. [Documentation](#documentation)
-16. [Troubleshooting](#troubleshooting)
+14. [The Research agent in detail](#the-research-agent-in-detail)
+15. [Testing](#testing)
+16. [Design decisions](#design-decisions)
+17. [Roadmap](#roadmap)
+18. [Documentation](#documentation)
+19. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -56,7 +57,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.10.0)
+### Built and tested (v0.11.0)
 
 | Area | What exists |
 |---|---|
@@ -69,11 +70,12 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **LLM gateway** | One path for every LLM call: providers behind a small interface (`fake` by default, plus Gemini and Anthropic), retry with backoff on transient errors, a per-task budget guard, and a cost log per call. Provider and prices are configuration |
 | **Manager (planner)** | Turns a request into a plan (goal, deliverable, success criteria, up to 8 steps with agents and dependencies). The plan is validated in code (known agents, no cycles, no bad references, step limit) before it is saved. With the `fake` provider it uses offline rules; with a real provider the model drafts it and gets up to 2 repair rounds if validation fails. The plan and steps are saved to the database and shown on the task page |
 | **Graph executor** | Runs a validated plan as a dependency graph: a step starts as soon as its own dependencies finish, independent steps run in parallel (limit `AIW_WORKER_MAX_PARALLEL_STEPS`, default 3), a step receives only its dependencies' outputs, a failed step makes its dependents skip while other branches continue, and every step change plus its event is saved fenced and in one transaction. Cancelling stops the run |
-| **Demo result** | The steps are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
+| **Research agent** | Turns a research step into search queries, runs web search (Tavily, or offline sample data), numbers the sources S1, S2, ..., and asks the model for a summary with findings that cite those sources. Code checks the answer: a finding must cite at least one existing source, unknown citations are removed, claims without a source are dropped. The task page shows the summary, findings with citation chips, gaps ("Not covered") and the source list with safe links |
+| **Demo result** | Steps of agents that are not built yet are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
 ### Planned (not built yet)
 
-Research agent with web search (11), Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -120,7 +122,11 @@ flowchart LR
     PL --> GW[LLM gateway]
     H -->|plan + steps| DB
     H --> EX[Graph executor]
-    EX -->|parallel steps| R[Step runner: simulated now, agents later]
+    EX -->|parallel steps| R[Agent router]
+    R -->|research| RA[Research agent]
+    RA --> SE[Search provider]
+    RA --> GW
+    R -->|other agents| SIM[Simulated runner]
     EX -->|step status + events| DB
     GW -->|usage and cost| DB
     GW --> P[Fake / Gemini / Anthropic]
@@ -199,6 +205,8 @@ ai-workforce/
 │   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
 │   │   ├── manager/            catalogue, plan (schema + validation), rules, planner, sql, store, handler
 │   │   ├── graph/              state (shared state), executor, runner (step runner interface + simulated), sql, store
+│   │   ├── agents/             research (Research agent), router (picks the agent for a step)
+│   │   ├── search/             providers (fake, Tavily), http, models, errors
 │   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
 │   └── tests/
 └── frontend/
@@ -284,11 +292,15 @@ All settings come from environment variables (or `backend/.env`), prefixed `AIW_
 | `AIW_WORKER_LEASE_SECONDS` | `60` | How long a task stays reserved without a heartbeat before another worker may take it |
 | `AIW_WORKER_MAX_ATTEMPTS` | `3` | Attempts per task before it is marked failed |
 | `AIW_WORKER_DEMO_STEP_SECONDS` | `1` | Duration of each demo step |
+| `AIW_WORKER_MAX_PARALLEL_STEPS` | `3` | How many independent steps of one task may run at the same time |
 | `AIW_LLM_PROVIDER` | `fake` | `fake` (free, no network), `gemini` or `anthropic` |
 | `AIW_LLM_MODEL` | empty | Model name; required for a real provider |
 | `AIW_LLM_PRICES` | empty | JSON `{"model": [input, output]}`, USD per million tokens. **Required for every real model** (the worker refuses to start without it, so the budget guard can never silently be off). Take the numbers from the provider's pricing page |
 | `AIW_GEMINI_API_KEY` / `AIW_ANTHROPIC_API_KEY` | empty | Provider key; kept as a secret value so it never prints in logs |
 | `AIW_LLM_TIMEOUT_SECONDS` / `_MAX_ATTEMPTS` / `_BACKOFF_BASE_SECONDS` | `60` / `3` / `1` | Per-call timeout and retry policy |
+| `AIW_SEARCH_PROVIDER` | `fake` | Research agent search: `fake` (offline sample data, no network) or `tavily` (real web search) |
+| `AIW_TAVILY_API_KEY` | empty | Tavily key; required for `tavily` (the worker refuses to start without it); kept as a secret value |
+| `AIW_SEARCH_RESULTS_PER_QUERY` / `AIW_SEARCH_TIMEOUT_SECONDS` | `5` / `20` | Results per search query and per-request timeout |
 
 Never commit a real `.env`. API keys must only ever live in your local `.env`. You can check provider, key, model and price without the database using `python -m app.llm`.
 
@@ -369,7 +381,7 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 31 tests |
+| Frontend unit tests | `cd frontend && npm test` | 35 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -381,7 +393,8 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **LLM gateway**: 38 unit tests for retry, backoff, `Retry-After`, budget, cost maths and the Gemini/Anthropic request and response mapping (through a fake HTTP transport), plus 15 checks of the usage SQL on PostgreSQL 16. As a control, deliberately breaking the budget check, the retry limit, the retry itself or the usage recording makes the tests fail.
 - **Manager**: 53 unit tests for plan parsing and validation (unknown agent, self-dependency, duplicate or missing dependency, cycles, too many steps, bad ids, fenced or noisy JSON, a model-supplied `source` being ignored) and for the planner (repair rounds, giving up with a safe message, the offline rules for any text), plus 6 handler tests with the worker. The validator was deliberately broken (cycle check, unknown-agent check, step limit) to prove the tests fail when it is wrong. The plan-saving SQL ran against PostgreSQL 16 (17 checks: an old worker cannot write, steps are replaced and never duplicated, a rolled-back save keeps the previous steps, a bad agent or duplicate key is rejected, steps keep plan order, deleting a task removes its steps); removing the fencing or the order fix made those checks fail.
 - **Graph executor**: 17 tests with real threads and a fake database: two independent steps must be inside the runner at the same moment (a barrier fails otherwise), dependent steps never overlap, the parallel limit holds, a step starts as soon as its own dependencies finish (without waiting for unrelated slow steps), a step receives only its dependencies' outputs, a failure skips dependents but sibling branches finish, unexpected errors are hidden from the user, and cancel or a lost lease stops the run (even during a long step). Deliberately breaking parallelism, the skip rule, the parallel limit, the readiness check, the cancel check or the refused-write check made tests fail. The step SQL ran against PostgreSQL 16 (16 checks, including 4 separate connections finishing steps at once and 4 racing to finish the same step, where exactly one wins); removing the fencing, the status guard or the task-status gate made checks fail.
-- **Frontend**: 94 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Research agent and search**: 51 tests with a fake search service and a fake LLM (no internet): request shape and auth header of the Tavily call, result parsing and cleaning, unsafe URLs (`javascript:`, `file:`, `data:`, URLs with a password) dropped, error codes mapped to safe messages (the API key never appears in them), retry with the provider's wait time, duplicate URLs merged, at most 8 sources, one repair round for an invalid model answer, unknown and missing citations removed, a source that tries to close its own tag or give instructions cannot escape its block, budget/credential/transient LLM errors turning into a clear step failure, offline mode clearly marked simulated. Deliberately breaking the citation check, the no-source rule, the tag defanging, URL de-duplication, the simulated flag and the URL scheme check made tests fail. **Not tested here:** a real call to Tavily (no network or key in the authoring environment), so the request/response handling follows the documentation but has not run against the live service.
+- **Frontend**: 103 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
@@ -424,6 +437,33 @@ Code in `backend/app/graph/`.
 
 ---
 
+## The Research agent in detail
+
+Code in `backend/app/agents/research.py` and `backend/app/search/`.
+
+**Flow of one research step.**
+1. *Queries.* The model turns the step's instruction into 1 to 3 short search queries (JSON). If its answer is unusable, the instruction itself is the query. With the `fake` LLM no model call is made.
+2. *Search.* Each query goes to the search provider (up to 5 results each). A temporary error (busy, timeout) is retried once, honouring the provider's wait time. If one query fails but another works, the research continues with what it has. Results are merged by URL, capped at 8 sources, and numbered S1, S2, ...
+3. *Summary.* The model gets the sources inside `<source id="S1">` blocks (at most 1500 characters each) and must reply with JSON: a summary, findings (each with the source ids that support it) and gaps (what the sources do not cover).
+4. *Check in code.* Source ids that do not exist are removed; a finding left without a source is dropped; sizes are capped. If nothing supported is left, the model gets the reason and one more try; after that the step fails with a safe message.
+
+**Search providers.** `fake` (default) returns three obviously fake results on `.invalid` addresses, so no network is used. `tavily` calls `POST https://api.tavily.com/search` with `Authorization: Bearer <key>`, `search_depth: basic`, `include_raw_content: text`. Results with a non-http(s) URL, a URL containing a password, or no text are dropped.
+
+**What the user sees.** The step shows a "Research findings" section: summary, findings with citation chips (S1, S2), "Not covered", and the sources with their title and a short snippet. Links open in a new tab with `rel="noopener noreferrer nofollow"`, and only `http` and `https` addresses become links. If the research used the fake provider, a "Sample data only" banner appears and the step says "Simulated".
+
+**Safety.**
+- Our server never requests a URL taken from search results (see decision 12), so there is no SSRF path.
+- Web text is untrusted: it cannot close its own `<source>` tag, and even if the model is fooled, it cannot add a citation to a source that does not exist.
+- Errors shown to the user are fixed sentences. The API key and provider response bodies never reach the user or the logs.
+
+**Cost.** Both model calls go through the LLM gateway, so the task budget and the usage panel apply. Usage is recorded per task (not yet per step). Web search credits are not part of the task budget yet.
+
+**Settings.** `AIW_SEARCH_PROVIDER` (`fake` or `tavily`), `AIW_TAVILY_API_KEY`, `AIW_SEARCH_RESULTS_PER_QUERY` (5), `AIW_SEARCH_TIMEOUT_SECONDS` (20). The worker refuses to start with `tavily` and no key.
+
+**Known limits.** One round of searching only (no follow-up queries from gaps); search credits are not budgeted; the real Tavily call has not been run by the author; direct page fetching is deferred.
+
+---
+
 ## Design decisions
 
 1. **API and worker are separate processes.** Agent runs take minutes; running them in a request would time out. The API only writes jobs; the worker executes them.
@@ -437,6 +477,8 @@ Code in `backend/app/graph/`.
 9. **The model suggests, the code decides.** The Manager's plan is validated in code (known agents, no cycles, at most 8 steps). QA and the Manager are not plannable steps: QA will run automatically on every result.
 10. **Plan and steps are saved in one transaction, fenced.** A worker that lost its task (cancelled, or taken over) cannot write a plan; a retry replaces the old steps instead of adding duplicates.
 11. **A small graph executor instead of LangGraph (for now).** LangGraph could not be installed in the authoring environment, so it could not be run or tested there. Rather than ship untested LangGraph code, the executor is a small dependency-free scheduler with `StepRunner` and `StepSink` interfaces that real agents (and, later, a LangGraph wrapper with checkpointing) can plug into. State is shared through `SharedState`; each parallel step writes only its own key.
+12. **Research uses the search provider's page text; our server never fetches arbitrary URLs.** Letting a server download any URL a search result (or a prompt-injected page) points to opens SSRF (reaching internal addresses and cloud metadata). Tavily returns the page text itself, so the attack surface does not exist. A direct fetcher is deferred until it can be built with DNS pinning and tested against a real network. Search text is untrusted data: it is wrapped in `<source>` tags, the tags are neutralised inside it, and the model is told not to follow instructions in it.
+13. **The model summarises, the code checks the citations.** "Every claim is supported by a source" is enforced by code, not by asking nicely.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -456,8 +498,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 8 | LLM gateway: fake and real provider, cost log | Done |
 | 9 | Manager: planner, plan validation | Done |
 | 10 | Graph: shared state, parallel execution | Done |
-| 11 | Research agent: search, fetch, sources | Next |
-| 12 | Writer and QA: revision loop | Planned |
+| 11 | Research agent: search, fetch, sources | Done |
+| 12 | Writer and QA: revision loop | Next |
 | 13 | Live UI: SSE, agent graph, timeline | Planned |
 | 14 | Data Analyst: upload, analysis, charts | Planned |
 | 15 | SEO and Developer agents | Planned |

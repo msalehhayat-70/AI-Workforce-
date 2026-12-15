@@ -87,6 +87,8 @@ Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.
 | budget_used, budget_limit | Cost control |
 | errors, approvals | Masail aur ijazat |
 
-- Agent ko sirf apni instruction aur dependency wale outputs milte hain (kam tokens, kam confusion). **Day 10 mein bana:** `SharedState` (lock ke andar, `outputs[step_id]`), `inputs_for(step)` sirf dependencies deta hai, aur executor ready steps ko parallel chalata hai. `qa_feedback`, `revision_count`, `artifacts`, `approvals` abhi nahi bane (Day 12, 17).
+- Agent ko sirf apni instruction aur dependency wale outputs milte hain (kam tokens, kam confusion). **Day 11 mein bana (Research agent):** instruction -> 1-3 queries -> search -> S1..Sn sources -> JSON summary (summary, findings[claim, sources], gaps) -> code check (har finding ka maujood source lazmi). Output `task_steps.output` mein; downstream steps (Writer) ko `inputs["s1"]` mein milta hai. Fake providers par `simulated: true`.
+
+**Day 10 mein bana:** `SharedState` (lock ke andar, `outputs[step_id]`), `inputs_for(step)` sirf dependencies deta hai, aur executor ready steps ko parallel chalata hai. `qa_feedback`, `revision_count`, `artifacts`, `approvals` abhi nahi bane (Day 12, 17).
 - Parallel steps apne `step_id` ki key mein likhte hain, is liye ek dusre ko overwrite nahi karte.
 - **Short-term memory:** LangGraph checkpoint. **Long-term memory:** `memories` table (user preferences, pichle task ka summary). User isay dekh aur delete kar sakega.

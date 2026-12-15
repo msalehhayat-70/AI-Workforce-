@@ -32,6 +32,8 @@ ai-workforce/
 
 Day 3 mein jo files add hui: `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial.py`, `backend/alembic/sql/0001_initial_up.sql` / `_down.sql`, `app/db/sqlfile.py`, `tests/schema_checks.sql`, `tests/test_sqlfile.py`, `tests/test_schema_parity.py`.
 
+Day 11 mein add/badli: `app/search/{__init__,models,errors,http,providers}.py`, `app/agents/{__init__,research,router}.py`, `app/graph/{state,executor}.py` (simulated count), `app/manager/handler.py` (runner_factory, mila-jula result), `app/schemas/task.py` (StepOut output/error), `app/worker/__main__.py`, `app/core/config.py` (0.11.0, search settings), `.env.example`, `tests/{test_search,test_research_agent,test_manager_handler,test_task_schemas}.py`; frontend: `src/lib/research.ts`, `src/api/tasks.ts`, `src/components/PlanPanel.tsx`, `src/styles.css`, `tests/research.test.ts`, `package.json`.
+
 Day 10 mein add/badli: `app/graph/{__init__,state,runner,executor,sql,store}.py`, `app/manager/handler.py` (plan chalana), `app/worker/__main__.py`, `app/core/config.py` (0.10.0, `worker_max_parallel_steps`), `.env.example`, `tests/{test_graph_executor,test_manager_handler}.py`; frontend: `src/lib/plan.ts` (Simulated label), `src/components/PlanPanel.tsx`, `src/styles.css`, `tests/plan.test.ts`, `package.json`.
 
 Day 9 mein add/badli: `app/manager/{__init__,catalogue,plan,rules,planner,sql,store,handler}.py`, `app/worker/__main__.py` (Manager handler), `app/core/config.py` (version 0.9.0), `tests/{test_manager_plan,test_manager_planner,test_manager_handler}.py`; frontend: `src/lib/plan.ts`, `src/components/PlanPanel.tsx`, `src/pages/TaskDetailPage.tsx`, `src/styles.css`, `tests/plan.test.ts`, `package.json` (test script, 0.9.0).
