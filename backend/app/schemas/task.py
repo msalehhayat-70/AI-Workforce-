@@ -67,6 +67,8 @@ class StepOut(BaseModel):
     instruction: str
     status: str
     depends_on: list[Any]
+    output: dict[str, Any] | None = None  # agent ka natija (research: summary, findings, sources); sirf task ke malik ko dikhta hai
+    error: str | None = None  # failed/skipped step ki saaf wajah
 
 
 class EventOut(BaseModel):

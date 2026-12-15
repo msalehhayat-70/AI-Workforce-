@@ -28,8 +28,9 @@ def make_manager_handler(
     runner: StepRunner | None = None,
     sink_factory: Callable[[Claim], StepSink] | None = None,
     max_parallel: int = 3,
+    runner_factory: Callable[[Claim], StepRunner] | None = None,
 ) -> Handler:
-    """`runner` aur `sink_factory` dono hon to plan chalta hai; warna sirf plan banta aur save hota hai."""
+    """`runner` (ya task-wise `runner_factory`) aur `sink_factory` hon to plan chalta hai; warna sirf plan banta aur save hota hai."""
 
     def manager_handler(claim: Claim, ctx: TaskContext) -> dict[str, Any]:
         ctx.checkpoint("Reading the request")
@@ -42,18 +43,31 @@ def make_manager_handler(
         if not store.save(claim, plan):
             raise TaskAborted(claim.id)
         result: dict[str, Any] = {"demo": True, "steps": len(plan.steps), "plan_source": plan.source}
-        if runner is None or sink_factory is None:
+        if (runner is None and runner_factory is None) or sink_factory is None:
             result["message"] = "Plan created. Agents are not connected yet, so the steps were not executed."
             return result
         ctx.checkpoint("Running the plan")
-        summary = run_plan(plan, runner, sink_factory(claim), max_parallel=max_parallel, lost=ctx.lost)
+        step_runner = runner_factory(claim) if runner_factory is not None else runner
+        assert step_runner is not None
+        summary = run_plan(plan, step_runner, sink_factory(claim), max_parallel=max_parallel, lost=ctx.lost)
         if summary.failed:
             raise PermanentFailure(
                 f"{summary.failed} step{'s' if summary.failed != 1 else ''} failed"
                 + (f" and {summary.skipped} could not run." if summary.skipped else ".")
             )
-        result["message"] = "Plan created and every step was simulated. No real AI agents ran yet."
-        result["simulated_steps"] = summary.completed
+        real = summary.completed - summary.simulated
+        result["demo"] = summary.simulated > 0  # jab tak koi step simulated hai, result "demo" hai
+        result["simulated_steps"] = summary.simulated
+        result["real_steps"] = real
+        if real == 0:
+            result["message"] = "Plan created and every step was simulated. No real AI agents ran yet."
+        elif summary.simulated == 0:
+            result["message"] = f"Plan created and all {real} steps ran."
+        else:
+            result["message"] = (
+                f"Plan created. {real} step{'s' if real != 1 else ''} ran for real; "
+                f"{summary.simulated} {'were' if summary.simulated != 1 else 'was'} simulated because those agents are not connected yet."
+            )
         result["max_parallel_steps"] = summary.max_concurrent
         return result
 

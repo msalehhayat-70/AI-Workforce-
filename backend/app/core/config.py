@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.10.0"
+    version: str = "0.11.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -40,6 +40,11 @@ class Settings(BaseSettings):
     llm_backoff_base_seconds: float = 1.0
     gemini_api_key: SecretStr | None = None  # SecretStr: print/log mein "**********" dikhta hai
     anthropic_api_key: SecretStr | None = None
+    # Web search (Research agent). Default "fake": offline namoona data, koi network nahi.
+    search_provider: Literal["fake", "tavily"] = "fake"
+    tavily_api_key: SecretStr | None = None
+    search_timeout_seconds: float = 20.0
+    search_results_per_query: int = 5
 
     @field_validator("jwt_secret")
     @classmethod

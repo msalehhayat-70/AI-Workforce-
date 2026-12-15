@@ -21,6 +21,11 @@ class SharedState:
             self._outputs[step_id] = output
             self.completed.add(step_id)
 
+    def simulated_count(self) -> int:
+        """Kitne complete steps ke output mein `simulated: true` hai (yani koi asli agent nahi chala)."""
+        with self._lock:
+            return sum(1 for o in self._outputs.values() if o.get("simulated") is True)
+
     def fail(self, step_id: str) -> None:
         with self._lock:
             self.failed.add(step_id)

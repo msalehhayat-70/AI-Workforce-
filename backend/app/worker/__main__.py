@@ -11,10 +11,14 @@ from app.db.session import get_sessionmaker
 from app.llm.errors import ProviderNotConfigured
 from app.llm.factory import build_gateway
 from app.llm.store import DbUsageStore
+from app.agents.research import ResearchAgent
+from app.agents.router import AgentRouter
 from app.graph.runner import SimulatedRunner
 from app.graph.store import DbStepSink
 from app.manager.handler import make_manager_handler
 from app.manager.planner import Planner
+from app.search.errors import SearchNotConfigured
+from app.search.providers import build_search
 from app.manager.store import DbPlanStore
 from app.worker.queue import DbQueue
 from app.worker.runner import Worker
@@ -43,15 +47,32 @@ def main() -> None:
         sys.exit(2)
     log.info("llm gateway ready", extra={"provider": gateway.provider.name, "model": gateway.default_model})
 
+    tkey = settings.tavily_api_key
+    try:
+        search = build_search(
+            settings.search_provider,
+            api_key=tkey.get_secret_value() if tkey else None,
+            timeout=settings.search_timeout_seconds,
+        )
+    except SearchNotConfigured as exc:
+        log.error("Search is not configured: %s", exc.user_message)
+        sys.exit(2)
+    log.info("search ready", extra={"provider": search.name})
+    simulated = SimulatedRunner(settings.worker_demo_step_seconds)
+
     queue = DbQueue(sessions, max_attempts=settings.worker_max_attempts, lease_seconds=settings.worker_lease_seconds)
     worker = Worker(
         queue,
         make_manager_handler(
             Planner(gateway),
             DbPlanStore(sessions),
-            SimulatedRunner(settings.worker_demo_step_seconds),
+            None,
             lambda claim: DbStepSink(sessions, claim),
             max_parallel=settings.worker_max_parallel_steps,
+            runner_factory=lambda claim: AgentRouter(
+                {"research": ResearchAgent(gateway, search, task_id=claim.id, results_per_query=settings.search_results_per_query)},
+                simulated,
+            ),
         ),
         max_attempts=settings.worker_max_attempts,
         poll_seconds=settings.worker_poll_seconds,
@@ -60,7 +81,7 @@ def main() -> None:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())  # Ctrl+C par maujooda task khatam kar ke band
-    log.info("manager handler ready (plans, then simulates the steps; agents are not connected yet)")
+    log.info("manager handler ready (research runs for real; other agents are still simulated)")
     worker.run_forever(stop)
 
 

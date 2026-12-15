@@ -61,3 +61,15 @@ def test_usage_out_serialises_numbers():
 
     assert UsageOut(calls=2, input_tokens=30, output_tokens=9, cost_usd=0.0021).model_dump() == {
         "calls": 2, "input_tokens": 30, "output_tokens": 9, "cost_usd": 0.0021}
+
+
+def test_step_out_exposes_output_and_error_with_safe_defaults():
+    import uuid
+
+    from app.schemas.task import StepOut
+
+    base = dict(id=uuid.uuid4(), step_key="s1", agent="research", instruction="Research the topic", status="pending", depends_on=[])
+    s = StepOut(**base)
+    assert s.output is None and s.error is None
+    done = StepOut(**base, output={"summary": "x"}, error=None)
+    assert done.output == {"summary": "x"}

@@ -123,3 +123,43 @@ def test_without_a_runner_steps_are_not_executed():
     q = FakeQueue([claim()])
     worker(q, make_manager_handler(RulesPlanner(), Store())).run_once()
     assert "not executed" in q.log[-1][1]["message"] and "simulated_steps" not in q.log[-1][1]
+
+
+# ---- Day 11: asli (research) aur simulated steps ka mila-jula result
+class OutRunner:
+    """Har step ka output `simulated` flag ke saath: research asli, baqi simulated."""
+
+    def run(self, step, inputs):
+        return {"simulated": step.agent != "research", "agent": step.agent}
+
+
+def test_mixed_real_and_simulated_steps_are_reported_honestly():
+    q = FakeQueue([claim(request="Research solar panels then write a post")])
+    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=lambda c: OutRunner())).run_once()
+    kind, result = q.log[-1]
+    assert kind == "complete" and result["demo"] is True
+    assert result["real_steps"] == 1 and result["simulated_steps"] == 1
+    assert result["message"] == "Plan created. 1 step ran for real; 1 was simulated because those agents are not connected yet."
+
+
+def test_all_real_steps_is_not_a_demo_result():
+    class Real:
+        def run(self, step, inputs):
+            return {"simulated": False}
+
+    q = FakeQueue([claim(request="Research solar panels then write a post")])
+    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=lambda c: Real())).run_once()
+    result = q.log[-1][1]
+    assert result["demo"] is False and result["real_steps"] == 2 and result["message"] == "Plan created and all 2 steps ran."
+
+
+def test_runner_factory_gets_the_claim_so_agents_know_their_task():
+    seen = []
+    q = FakeQueue([claim()])
+
+    def factory(c):
+        seen.append(c.id)
+        return OutRunner()
+
+    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=factory)).run_once()
+    assert seen == ["t1"]
