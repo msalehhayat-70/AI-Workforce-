@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.12.0] - 2026-12-11
+### Added (backend)
+- **Content writer** (`app/agents/writer.py`): upstream research findings se Markdown draft, citations `[S1]`; research outputs ek source-id space mein merge (URL se de-duplicate, ids ka takrao nahi); "Sources" list code banata hai (sirf cite kiye hue sources); anjaan citations final text se hata di jati hain
+- **QA reviewer** (`app/agents/qa.py`): code ke checks (chhota draft, placeholder text, anjaan source cite, sources hon to citation lazmi) + asli model par success criteria ke khilaf AI review (score + major/minor issues). **Faisla code karta hai:** pass tabhi jab koi major issue na ho aur score >= 70. Review parha na jaye to code ke checks par faisla aur note
+- **Revision loop** (step ke andar, sirf kharab step dobara): fail par QA ke notes ke saath dobara likhna, max 2 revisions (zyada se zyada 3 drafts + 3 reviews, yani 6 model calls). Limit ke baad draft `needs_review: true` ke saath wapas, chupke se "achha" nahi
+- `qa_reviews` table ab bharti hai: `DbStepSink.finished` usi transaction mein reviews likhta hai (`graph/sql.py` `INSERT_QA_REVIEW`, `graph/qa_rows.py` ghalat rows chhod deta hai taake CHECK constraint step na toray)
+- Offline mode (fake model): draft research findings ko saaf "sample" label ke saath dobara tarteeb deta hai (koi model call nahi), QA sirf code checks. Upstream research sample ho to draft bhi `simulated`
+- Task result: `needs_review` count aur message mein "need your review"; `RunSummary.needs_review`
+- `make_manager_handler(..., runner_factory(claim, plan))`: factory ko ab plan bhi milta hai (QA ko success criteria chahiye); version 0.12.0
+- Tests: `test_writer_qa.py` (23)
+
+### Added (frontend)
+- Content step ke neeche "Draft": QA badge ("Passed ... after 1 revision" / "Needs your review"), safe Markdown (headings, bullets, paragraphs; raw HTML text ban kar dikhta hai), citation chips (sirf maujood sources), sources used (safe links), quality notes, revision history, sample/needs-review banners
+- `src/lib/content.ts`, `tests/content.test.ts` (6 naye, 41 total). QA ka faisla na parha jaye to "needs review" dikhta hai, kabhi chupke se "pass" nahi
+
+### Test status
+- Yahan chala aur pass: 216 Python tests (Writer/QA 23). **Mutation checks:** verdict rule, score threshold, unknown-citation check, revision limit, forged-citation removal, writer ko feedback, simulated flag, id remapping, needs_review flag tod kar dekhe: har dafa tests fail hue
+- Asal Postgres 16 par QA-history SQL: 9 checks (reviews step ke saath ek hi transaction mein, ghalat verdict/score/revision CHECK se reject aur poora step rollback, re-plan par reviews CASCADE se hat jate hain); Day 10 step SQL ke 16 checks dobara chalaye: koi regression nahi
+- 41 frontend unit tests, 112 browser checks (mock API), screenshots dekh kar layout theek
+- **Yahan test NAHI hua:** asli model ka likhna/review karna (key nahi): prompts aur JSON handling sirf scripted fake model ke saath test hui. Asli Tavily (Day 11) bhi abhi tak live nahi chali
+- **Aap ke PC par baqi:** `pytest` poora (FastAPI/SQLAlchemy yahan install nahi: `DbStepSink` ka naya hissa, tasks API, config, `StepOut` test), `npm run build`, end to end. Asli test: `.env` mein Tavily + asli LLM key, phir "Research X and write a blog post" jaisa task; draft ke neeche QA badge aur `qa_reviews` table check karein
+
 ## [0.11.0] - 2026-12-11
 ### Added (backend)
 - **Research agent** (`app/agents/research.py`): step ki instruction se 1-3 search queries, web search, URL se de-duplicate (max 8 sources, ids S1..Sn), phir model se JSON summary (summary, findings jin ke saath source ids, gaps). **Code check karta hai:** maujood na hone wale source ids hata diye jate hain, bina source wali finding gir jati hai, sizes capped; ghalat jawab par ek repair round, phir saaf message ke saath step fail

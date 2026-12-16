@@ -46,7 +46,7 @@ Har table mein `id uuid` primary key aur `created_at timestamptz` hoga (`events.
 | events | task_id FK, step_id FK null, type, message, payload jsonb |
 | llm_usage | task_id FK, step_id FK, provider, model, input_tokens, output_tokens, cost_usd numeric, latency_ms |
 | tool_calls | step_id FK, tool_name, input jsonb, output_summary, status, latency_ms |
-| qa_reviews | step_id FK, verdict, score, issues jsonb, revision_no |
+| qa_reviews | (Day 12 se bharti hai: content step ke har review ki ek row, usi transaction mein jis mein step `completed` hota hai; `revision_no` 0 = pehla draft; ghalat verdict/score/revision CHECK se reject, aur app pehle hi aisi rows chhod deta hai; step delete (re-plan) par CASCADE) | step_id FK, verdict, score, issues jsonb, revision_no |
 | approvals | task_id FK, action_type, payload jsonb, status, decided_by FK users, decided_at |
 | reports | task_id FK, format, path, version |
 | files | user_id FK, task_id FK null, filename, mime, size_bytes, path |

@@ -95,6 +95,8 @@ Event types: `task_created`, `task_claimed`, `task_started`, `task_progress`, `p
 
 Worker (`python -m app.worker`) task ko `queued -> planning -> running -> completed/failed` tak le jata hai. Day 9 se Manager handler plan banata aur save karta hai; result `{"demo": true, "message": "Plan created. Agents are not connected yet, so the steps were not executed.", "steps": n, "plan_source": ...}`. Plan na ban sake to task `failed` (result mein `error`).
 
+| GET /tasks/{id} (Day 12) | | Content step ka `output`: `{simulated, title, body (Markdown), citations[], sources[{id, title, url, snippet}], revisions, qa{verdict, score, issues[{severity, text}]}, qa_reviews[{revision_no, verdict, score, issues[]}], needs_review}`. Task result mein `needs_review` (kitne steps QA pass nahi kar sake) |
+
 | GET /tasks/{id} (Day 11) | | `steps[]` mein ab `output` (agent ka natija, warna `null`) aur `error` (failed/skipped ki wajah) bhi hain; sirf task ke malik ko milte hain. Research step ka `output`: `{simulated, queries[], summary, findings[{claim, sources[]}], gaps[], sources[{id, title, url, snippet}]}`. Result mein `real_steps`, `simulated_steps`; `demo` sirf tab `true` jab koi step simulated ho |
 
 | GET /tasks/{id} (Day 10) | | `steps[].status` ab `pending -> running -> completed/failed` ya `skipped` tak chalta hai. Demo task ka result: `{demo, steps, plan_source, simulated_steps, max_parallel_steps, message}`; steps simulated hain (koi asli agent nahi), is liye UI "Simulated" dikhata hai. Koi step fail ho to task `failed`, result mein `error` (jaise "1 step failed and 1 could not run.") |

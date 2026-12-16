@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.11.0, Day 11 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The first specialist agent, Research, is built** (web search, sources, a summary whose every claim cites a source). **The other agents (Writer, QA, Data Analyst, SEO, Developer) are not built yet** (Day 12 onward) and their steps are still simulated. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but only research steps do real work; every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.12.0, Day 12 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **The other agents (Data Analyst, SEO, Developer) are not built yet** (Day 14 onward) and their steps are still simulated. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but only research and content steps do real work; every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -22,6 +22,7 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 12. [The Manager in detail](#the-manager-in-detail)
 13. [The graph executor in detail](#the-graph-executor-in-detail)
 14. [The Research agent in detail](#the-research-agent-in-detail)
+15. [The Writer and QA in detail](#the-writer-and-qa-in-detail)
 15. [Testing](#testing)
 16. [Design decisions](#design-decisions)
 17. [Roadmap](#roadmap)
@@ -57,7 +58,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.11.0)
+### Built and tested (v0.12.0)
 
 | Area | What exists |
 |---|---|
@@ -71,11 +72,12 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Manager (planner)** | Turns a request into a plan (goal, deliverable, success criteria, up to 8 steps with agents and dependencies). The plan is validated in code (known agents, no cycles, no bad references, step limit) before it is saved. With the `fake` provider it uses offline rules; with a real provider the model drafts it and gets up to 2 repair rounds if validation fails. The plan and steps are saved to the database and shown on the task page |
 | **Graph executor** | Runs a validated plan as a dependency graph: a step starts as soon as its own dependencies finish, independent steps run in parallel (limit `AIW_WORKER_MAX_PARALLEL_STEPS`, default 3), a step receives only its dependencies' outputs, a failed step makes its dependents skip while other branches continue, and every step change plus its event is saved fenced and in one transaction. Cancelling stops the run |
 | **Research agent** | Turns a research step into search queries, runs web search (Tavily, or offline sample data), numbers the sources S1, S2, ..., and asks the model for a summary with findings that cite those sources. Code checks the answer: a finding must cite at least one existing source, unknown citations are removed, claims without a source are dropped. The task page shows the summary, findings with citation chips, gaps ("Not covered") and the source list with safe links |
+| **Content writer + QA** | Writes a Markdown draft from the research findings of the steps it depends on, citing sources with markers like [S1]. A QA review checks the draft (automatic checks in code, plus an AI review against the plan's success criteria). If it fails, the writer rewrites with the reviewer's notes, at most 2 times. A draft that still fails is returned marked "needs review", never silently as good. Every review is saved in the `qa_reviews` table and shown on the task page (QA badge, quality notes, revision history) |
 | **Demo result** | Steps of agents that are not built yet are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
 ### Planned (not built yet)
 
-Writer and QA with a revision loop (12), live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -126,6 +128,11 @@ flowchart LR
     R -->|research| RA[Research agent]
     RA --> SE[Search provider]
     RA --> GW
+    R -->|content| CA[Content writer]
+    CA --> QA[QA reviewer]
+    QA -->|fail, revisions left| CA
+    CA --> GW
+    QA --> GW
     R -->|other agents| SIM[Simulated runner]
     EX -->|step status + events| DB
     GW -->|usage and cost| DB
@@ -205,7 +212,7 @@ ai-workforce/
 │   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
 │   │   ├── manager/            catalogue, plan (schema + validation), rules, planner, sql, store, handler
 │   │   ├── graph/              state (shared state), executor, runner (step runner interface + simulated), sql, store
-│   │   ├── agents/             research (Research agent), router (picks the agent for a step)
+│   │   ├── agents/             research, writer (Content writer + revision loop), qa (QA reviewer), router (picks the agent for a step)
 │   │   ├── search/             providers (fake, Tavily), http, models, errors
 │   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
 │   └── tests/
@@ -381,7 +388,7 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 35 tests |
+| Frontend unit tests | `cd frontend && npm test` | 41 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -394,7 +401,8 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Manager**: 53 unit tests for plan parsing and validation (unknown agent, self-dependency, duplicate or missing dependency, cycles, too many steps, bad ids, fenced or noisy JSON, a model-supplied `source` being ignored) and for the planner (repair rounds, giving up with a safe message, the offline rules for any text), plus 6 handler tests with the worker. The validator was deliberately broken (cycle check, unknown-agent check, step limit) to prove the tests fail when it is wrong. The plan-saving SQL ran against PostgreSQL 16 (17 checks: an old worker cannot write, steps are replaced and never duplicated, a rolled-back save keeps the previous steps, a bad agent or duplicate key is rejected, steps keep plan order, deleting a task removes its steps); removing the fencing or the order fix made those checks fail.
 - **Graph executor**: 17 tests with real threads and a fake database: two independent steps must be inside the runner at the same moment (a barrier fails otherwise), dependent steps never overlap, the parallel limit holds, a step starts as soon as its own dependencies finish (without waiting for unrelated slow steps), a step receives only its dependencies' outputs, a failure skips dependents but sibling branches finish, unexpected errors are hidden from the user, and cancel or a lost lease stops the run (even during a long step). Deliberately breaking parallelism, the skip rule, the parallel limit, the readiness check, the cancel check or the refused-write check made tests fail. The step SQL ran against PostgreSQL 16 (16 checks, including 4 separate connections finishing steps at once and 4 racing to finish the same step, where exactly one wins); removing the fencing, the status guard or the task-status gate made checks fail.
 - **Research agent and search**: 51 tests with a fake search service and a fake LLM (no internet): request shape and auth header of the Tavily call, result parsing and cleaning, unsafe URLs (`javascript:`, `file:`, `data:`, URLs with a password) dropped, error codes mapped to safe messages (the API key never appears in them), retry with the provider's wait time, duplicate URLs merged, at most 8 sources, one repair round for an invalid model answer, unknown and missing citations removed, a source that tries to close its own tag or give instructions cannot escape its block, budget/credential/transient LLM errors turning into a clear step failure, offline mode clearly marked simulated. Deliberately breaking the citation check, the no-source rule, the tag defanging, URL de-duplication, the simulated flag and the URL scheme check made tests fail. **Not tested here:** a real call to Tavily (no network or key in the authoring environment), so the request/response handling follows the documentation but has not run against the live service.
-- **Frontend**: 103 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Writer and QA**: 23 tests with a fake LLM: the QA verdict is decided by code (a major issue fails even at score 100; a score below 70 fails; a model that says "pass" cannot override a missing citation), unreadable model reviews fall back to the automatic checks and say so, a bad first draft is rewritten with the reviewer's exact notes, the loop stops after 2 revisions (at most 3 drafts and 3 reviews) and the result is marked needs review, forged citations never reach the final text, the sources list is built by code from what was actually cited, sources from several research steps are merged without id clashes, sample research makes the draft "simulated" even with a real model, and the offline writer makes no model call. Deliberately breaking the verdict rule, the score threshold, the unknown-citation check, the revision limit, the forged-citation removal, the feedback to the writer, the simulated flag, the id remapping and the needs-review flag made tests fail. The QA-history SQL ran against PostgreSQL 16 (9 checks: reviews are written in the same transaction as the step finishing, a bad verdict, score or revision number is rejected by the table and rolls back the whole step, re-planning removes old reviews); the Day 10 step SQL was re-run (16 checks) to confirm nothing regressed. **Not tested here:** a real model writing or reviewing (no key in the authoring environment): the prompts and the JSON handling are tested only with a scripted fake model.
+- **Frontend**: 112 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
@@ -464,6 +472,30 @@ Code in `backend/app/agents/research.py` and `backend/app/search/`.
 
 ---
 
+## The Writer and QA in detail
+
+Code in `backend/app/agents/writer.py` and `backend/app/agents/qa.py`.
+
+**Input.** A content step receives the outputs of the steps it depends on. Research outputs are merged into one set of sources (S1, S2, ...; the same URL is one source; two research steps never clash on ids). Outputs of simulated agents are ignored. The plan's success criteria and deliverable come from the Manager's plan.
+
+**Writing.** The model gets the task, the success criteria and the findings inside a `<findings>` block and is told to use only those facts, cite every claim with a marker like [S1], and not to write a sources list. The first line of its answer is the title. The findings are treated as data: a finding that tries to close its own block is neutralised.
+
+**QA.** Two layers. *Code checks* always run: the draft must not be too short, must not contain placeholder text (TODO, lorem ipsum, "[insert ...]"), must not cite a source that does not exist, and must cite at least one source when research sources exist. *AI review* runs with a real model: it scores the draft (0 to 100) against the success criteria and lists issues as major or minor. Pass needs no major issue and a score of at least 70. If the model's review cannot be read, the automatic checks decide and a note says so.
+
+**Revision loop.** Draft, review; if it fails and revisions are left (max 2), the model rewrites the whole draft with the reviewer's notes and it is reviewed again. At most 3 drafts and 3 reviews. If the last review still fails, the draft is returned with `needs_review: true`.
+
+**After the loop.** Citations that do not exist are removed from the text, and the "Sources" list is built by code from the sources the draft actually cited, so a link is never invented by the model.
+
+**Saved.** The step output holds the title, body, citations, sources, QA verdict, score and issues, and every review. The reviews are also written to the `qa_reviews` table in the same transaction that completes the step (invalid rows are skipped rather than breaking the step).
+
+**What the user sees.** A "Draft" section under the content step: a badge ("Passed the quality check (score 91) after 1 revision" or "Needs your review (quality score 60)"), the draft rendered as safe text (headings, bullets, paragraphs; raw HTML is shown as text), citation chips, the sources used with safe links, quality notes, and the revision history. If the research behind it was sample data, a banner says the draft is a sample.
+
+**Offline mode.** With the `fake` model the writer rearranges the research findings into a labelled sample draft (no model call), and QA uses only its code checks.
+
+**Known limits.** Only the content agent is reviewed so far (QA for other agents arrives with them); QA does not re-check facts against the web; the AI review costs tokens (counted in the task budget); cost is recorded per task, not yet per step.
+
+---
+
 ## Design decisions
 
 1. **API and worker are separate processes.** Agent runs take minutes; running them in a request would time out. The API only writes jobs; the worker executes them.
@@ -479,6 +511,8 @@ Code in `backend/app/agents/research.py` and `backend/app/search/`.
 11. **A small graph executor instead of LangGraph (for now).** LangGraph could not be installed in the authoring environment, so it could not be run or tested there. Rather than ship untested LangGraph code, the executor is a small dependency-free scheduler with `StepRunner` and `StepSink` interfaces that real agents (and, later, a LangGraph wrapper with checkpointing) can plug into. State is shared through `SharedState`; each parallel step writes only its own key.
 12. **Research uses the search provider's page text; our server never fetches arbitrary URLs.** Letting a server download any URL a search result (or a prompt-injected page) points to opens SSRF (reaching internal addresses and cloud metadata). Tavily returns the page text itself, so the attack surface does not exist. A direct fetcher is deferred until it can be built with DNS pinning and tested against a real network. Search text is untrusted data: it is wrapped in `<source>` tags, the tags are neutralised inside it, and the model is told not to follow instructions in it.
 13. **The model summarises, the code checks the citations.** "Every claim is supported by a source" is enforced by code, not by asking nicely.
+14. **QA decides in code; the model only scores.** The AI reviewer returns a score and issues; code decides pass or fail (no major issue and score of at least 70) and always runs its own checks too (placeholder text, missing or forged citations, too short). A model that says "looks great" cannot approve a draft with a forged citation.
+15. **The revision loop is inside one step and bounded.** Only the step that failed QA is rewritten, at most twice, so cost has a hard ceiling (at most 6 model calls per content step). When the limit is reached the draft is delivered but marked "needs review" and the task result says so.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -499,8 +533,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 9 | Manager: planner, plan validation | Done |
 | 10 | Graph: shared state, parallel execution | Done |
 | 11 | Research agent: search, fetch, sources | Done |
-| 12 | Writer and QA: revision loop | Next |
-| 13 | Live UI: SSE, agent graph, timeline | Planned |
+| 12 | Writer and QA: revision loop | Done |
+| 13 | Live UI: SSE, agent graph, timeline | Next |
 | 14 | Data Analyst: upload, analysis, charts | Planned |
 | 15 | SEO and Developer agents | Planned |
 | 16 | Reliability: budget, retry from step, resume | Planned |

@@ -1,4 +1,5 @@
 import type { TaskDetail, TaskStep } from "../api/tasks";
+import { inlineParts, parseContent, toBlocks, type ContentView } from "../lib/content";
 import { parseResearch, safeUrl, type ResearchView } from "../lib/research";
 import { agentColorVar, agentLabel, dependsLabel, orderSteps, parsePlan, sourceLabel, stepStatusLabel } from "../lib/plan";
 
@@ -51,6 +52,7 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
               const after = dependsLabel(s.depends_on);
               const simulated = isSimulated(s);
               const research = s.agent === "research" ? parseResearch(s.output) : null;
+              const content = s.agent === "content" ? parseContent(s.output) : null;
               return (
                 <li key={s.id} className="plan-step" style={{ ["--agent" as string]: agentColorVar(s.agent) }}>
                   <div className="plan-step-head">
@@ -62,6 +64,7 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
                   <p className="plan-step-text">{s.instruction}</p>
                   {s.error && (s.status === "failed" || s.status === "skipped") && <p className="step-error">{s.error}</p>}
                   {research && <ResearchOutput view={research} />}
+                  {content && <ContentOutput view={content} />}
                 </li>
               );
             })}
@@ -123,6 +126,111 @@ function ResearchOutput({ view }: { view: ResearchView }) {
           );
         })}
       </ol>
+    </details>
+  );
+}
+
+function Cited({ text, known }: { text: string; known: Set<string> }) {
+  return (
+    <>
+      {inlineParts(text, known).map((p, i) =>
+        p.kind === "cite" ? (
+          <a key={i} className="cite" href={`#draft-src-${p.id}`}>
+            {p.id}
+          </a>
+        ) : (
+          <span key={i}>{p.text}</span>
+        ),
+      )}
+    </>
+  );
+}
+
+function ContentOutput({ view }: { view: ContentView }) {
+  const known = new Set(view.sources.map((s) => s.id));
+  const qaText = !view.qa
+    ? "Quality check unclear"
+    : view.needsReview
+      ? `Needs your review (quality score ${view.qa.score})`
+      : view.revisions > 0
+        ? `Passed the quality check (score ${view.qa.score}) after ${view.revisions} revision${view.revisions === 1 ? "" : "s"}`
+        : `Passed the quality check (score ${view.qa.score})`;
+  return (
+    <details className="research draft">
+      <summary>
+        Draft: {view.title} <span className={`qa-badge ${view.needsReview ? "qa-review" : "qa-pass"}`}>{qaText}</span>
+      </summary>
+      {view.simulated && <p className="sample-banner">Sample draft only: it is built from sample data, not from real research or a real AI model.</p>}
+      {view.needsReview && view.qa && <p className="sample-banner">The draft did not pass the quality check after {view.revisions} revision{view.revisions === 1 ? "" : "s"}. Read it carefully before you use it.</p>}
+      <div className="draft-body">
+        {toBlocks(view.body).map((b, i) =>
+          b.kind === "heading" ? (
+            <h4 key={i} className="draft-heading">
+              {b.text}
+            </h4>
+          ) : b.kind === "list" ? (
+            <ul key={i}>
+              {b.items.map((it, j) => (
+                <li key={j}>
+                  <Cited text={it} known={known} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p key={i}>
+              <Cited text={b.text} known={known} />
+            </p>
+          ),
+        )}
+      </div>
+      {view.sources.length > 0 && (
+        <>
+          <h3 className="panel-sub">Sources used</h3>
+          <ol className="research-sources">
+            {view.sources.map((s) => {
+              const href = safeUrl(s.url);
+              return (
+                <li key={s.id} id={`draft-src-${s.id}`}>
+                  <span className="cite">{s.id}</span>{" "}
+                  {href ? (
+                    <a href={href} target="_blank" rel="noopener noreferrer nofollow">
+                      {s.title}
+                    </a>
+                  ) : (
+                    <span>{s.title}</span>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </>
+      )}
+      {view.qa && view.qa.issues.length > 0 && (
+        <>
+          <h3 className="panel-sub">Quality notes</h3>
+          <ul className="criteria">
+            {view.qa.issues.map((i, k) => (
+              <li key={k}>
+                <strong>{i.severity === "major" ? "Major: " : "Minor: "}</strong>
+                {i.text}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {view.reviews.length > 1 && (
+        <>
+          <h3 className="panel-sub">Revision history</h3>
+          <ol className="criteria">
+            {view.reviews.map((r) => (
+              <li key={r.revisionNo}>
+                {r.revisionNo === 0 ? "First draft" : `Revision ${r.revisionNo}`}: {r.verdict === "pass" ? "passed" : "did not pass"} (score {r.score})
+                {r.issues.length > 0 && <span className="muted"> - {r.issues.map((i) => i.text).join(" ")}</span>}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
     </details>
   );
 }

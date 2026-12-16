@@ -740,3 +740,12 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .research-sources { margin: 0; padding-left: 0; list-style: none; display: grid; gap: 8px; }
 .research-sources a { overflow-wrap: anywhere; }
 .source-snippet { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+
+/* Day 12: Writer + QA */
+.draft-body { margin: 8px 0; }
+.draft-body p, .draft-body ul { margin: 0 0 10px; overflow-wrap: anywhere; }
+.draft-body ul { padding-left: 20px; }
+.draft-heading { margin: 12px 0 4px; font-size: 15px; }
+.qa-badge { margin-left: 8px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid currentColor; }
+.qa-pass { color: var(--ok); }
+.qa-review { color: var(--warn); }
