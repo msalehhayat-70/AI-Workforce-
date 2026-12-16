@@ -26,6 +26,11 @@ class SharedState:
         with self._lock:
             return sum(1 for o in self._outputs.values() if o.get("simulated") is True)
 
+    def needs_review_count(self) -> int:
+        """Kitne complete steps ko QA ne pass nahi kiya (revision limit ke baad bhi)."""
+        with self._lock:
+            return sum(1 for o in self._outputs.values() if o.get("needs_review") is True)
+
     def fail(self, step_id: str) -> None:
         with self._lock:
             self.failed.add(step_id)

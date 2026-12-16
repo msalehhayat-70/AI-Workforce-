@@ -11,7 +11,9 @@ from app.db.session import get_sessionmaker
 from app.llm.errors import ProviderNotConfigured
 from app.llm.factory import build_gateway
 from app.llm.store import DbUsageStore
+from app.agents.qa import QAReviewer
 from app.agents.research import ResearchAgent
+from app.agents.writer import ContentAgent
 from app.agents.router import AgentRouter
 from app.graph.runner import SimulatedRunner
 from app.graph.store import DbStepSink
@@ -69,8 +71,11 @@ def main() -> None:
             None,
             lambda claim: DbStepSink(sessions, claim),
             max_parallel=settings.worker_max_parallel_steps,
-            runner_factory=lambda claim: AgentRouter(
-                {"research": ResearchAgent(gateway, search, task_id=claim.id, results_per_query=settings.search_results_per_query)},
+            runner_factory=lambda claim, plan: AgentRouter(
+                {
+                    "research": ResearchAgent(gateway, search, task_id=claim.id, results_per_query=settings.search_results_per_query),
+                    "content": ContentAgent(gateway, QAReviewer(gateway, task_id=claim.id), plan, task_id=claim.id),
+                },
                 simulated,
             ),
         ),
@@ -81,7 +86,7 @@ def main() -> None:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())  # Ctrl+C par maujooda task khatam kar ke band
-    log.info("manager handler ready (research runs for real; other agents are still simulated)")
+    log.info("manager handler ready (research and writing with QA run for real; other agents are still simulated)")
     worker.run_forever(stop)
 
 

@@ -34,6 +34,7 @@ class RunSummary:
     skipped: int
     max_concurrent: int
     simulated: int = 0  # completed steps jo simulated the
+    needs_review: int = 0  # completed steps jin ka QA revision limit ke baad bhi fail raha
 
 
 def _run_one(runner: StepRunner, step: PlanStep, inputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -103,4 +104,4 @@ def run_plan(plan: Plan, runner: StepRunner, sink: StepSink, *, max_parallel: in
         check_lost()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
-    return RunSummary(len(state.completed), len(state.failed), len(state.skipped), peak, state.simulated_count())
+    return RunSummary(len(state.completed), len(state.failed), len(state.skipped), peak, state.simulated_count(), state.needs_review_count())

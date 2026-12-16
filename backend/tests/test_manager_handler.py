@@ -135,7 +135,7 @@ class OutRunner:
 
 def test_mixed_real_and_simulated_steps_are_reported_honestly():
     q = FakeQueue([claim(request="Research solar panels then write a post")])
-    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=lambda c: OutRunner())).run_once()
+    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=lambda c, p: OutRunner())).run_once()
     kind, result = q.log[-1]
     assert kind == "complete" and result["demo"] is True
     assert result["real_steps"] == 1 and result["simulated_steps"] == 1
@@ -148,7 +148,7 @@ def test_all_real_steps_is_not_a_demo_result():
             return {"simulated": False}
 
     q = FakeQueue([claim(request="Research solar panels then write a post")])
-    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=lambda c: Real())).run_once()
+    worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=lambda c, p: Real())).run_once()
     result = q.log[-1][1]
     assert result["demo"] is False and result["real_steps"] == 2 and result["message"] == "Plan created and all 2 steps ran."
 
@@ -157,9 +157,9 @@ def test_runner_factory_gets_the_claim_so_agents_know_their_task():
     seen = []
     q = FakeQueue([claim()])
 
-    def factory(c):
-        seen.append(c.id)
+    def factory(c, p):
+        seen.append((c.id, len(p.steps) > 0))
         return OutRunner()
 
     worker(q, make_manager_handler(RulesPlanner(), Store(), None, lambda c: Sink(), runner_factory=factory)).run_once()
-    assert seen == ["t1"]
+    assert seen == [("t1", True)]

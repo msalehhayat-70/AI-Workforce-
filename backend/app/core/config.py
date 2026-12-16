@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.11.0"
+    version: str = "0.12.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"

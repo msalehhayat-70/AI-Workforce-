@@ -28,7 +28,7 @@ def make_manager_handler(
     runner: StepRunner | None = None,
     sink_factory: Callable[[Claim], StepSink] | None = None,
     max_parallel: int = 3,
-    runner_factory: Callable[[Claim], StepRunner] | None = None,
+    runner_factory: Callable[[Claim, Plan], StepRunner] | None = None,
 ) -> Handler:
     """`runner` (ya task-wise `runner_factory`) aur `sink_factory` hon to plan chalta hai; warna sirf plan banta aur save hota hai."""
 
@@ -47,7 +47,7 @@ def make_manager_handler(
             result["message"] = "Plan created. Agents are not connected yet, so the steps were not executed."
             return result
         ctx.checkpoint("Running the plan")
-        step_runner = runner_factory(claim) if runner_factory is not None else runner
+        step_runner = runner_factory(claim, plan) if runner_factory is not None else runner
         assert step_runner is not None
         summary = run_plan(plan, step_runner, sink_factory(claim), max_parallel=max_parallel, lost=ctx.lost)
         if summary.failed:
@@ -59,6 +59,7 @@ def make_manager_handler(
         result["demo"] = summary.simulated > 0  # jab tak koi step simulated hai, result "demo" hai
         result["simulated_steps"] = summary.simulated
         result["real_steps"] = real
+        result["needs_review"] = summary.needs_review
         if real == 0:
             result["message"] = "Plan created and every step was simulated. No real AI agents ran yet."
         elif summary.simulated == 0:
@@ -68,6 +69,8 @@ def make_manager_handler(
                 f"Plan created. {real} step{'s' if real != 1 else ''} ran for real; "
                 f"{summary.simulated} {'were' if summary.simulated != 1 else 'was'} simulated because those agents are not connected yet."
             )
+        if summary.needs_review:
+            result["message"] += f" {summary.needs_review} step{'s' if summary.needs_review != 1 else ''} did not pass the quality check and need{'' if summary.needs_review != 1 else 's'} your review."
         result["max_parallel_steps"] = summary.max_concurrent
         return result
 

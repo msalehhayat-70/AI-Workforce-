@@ -40,6 +40,12 @@ WHERE s.task_id = :id AND s.step_key = :step_key AND s.status = 'pending'
 RETURNING s.id
 """
 
+# Parameters: :step_id, :verdict, :score, :issues (json text), :revision_no
+INSERT_QA_REVIEW = """
+INSERT INTO qa_reviews (step_id, verdict, score, issues, revision_no)
+VALUES (:step_id, :verdict, :score, CAST(:issues AS jsonb), :revision_no)
+"""
+
 # Parameters: :task_id, :step_id, :type, :message, :payload (json text ya NULL)
 STEP_EVENT = """
 INSERT INTO events (task_id, step_id, type, message, payload)
