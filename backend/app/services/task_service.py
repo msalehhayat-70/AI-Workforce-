@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from app.core.errors import AppError
 from app.db.models import Event, Task, TaskStep
 from app.llm import sql as llm_sql
+from app.services import file_service
 from app.schemas.task import TERMINAL_STATUSES, TaskCreate, UsageOut
 
 ACTIVE_STATUSES = ("queued", "planning", "waiting_input", "running", "waiting_approval", "needs_review")
@@ -30,7 +31,13 @@ def create_task(db: Session, user_id: uuid.UUID, data: TaskCreate, max_active: i
     task = Task(user_id=user_id, title=data.title, request=data.request, budget_usd=data.budget_usd)
     db.add(task)
     db.flush()  # task.id chahiye event ke liye
-    db.add(Event(task_id=task.id, type="task_created", message="Task created and queued"))
+    if data.file_id is not None:
+        try:
+            file_service.attach_to_task(db, user_id, data.file_id, task.id)  # usi transaction mein: file ya dono, ya kuch nahi
+        except AppError:
+            db.rollback()
+            raise
+    db.add(Event(task_id=task.id, type="task_created", message="Task created and queued" + (" with a data file" if data.file_id else "")))
     db.commit()
     db.refresh(task)
     return task

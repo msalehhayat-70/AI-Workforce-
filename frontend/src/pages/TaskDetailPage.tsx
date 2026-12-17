@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
+import { formatBytes } from "../api/files";
 import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } from "../api/tasks";
 import { openTaskStream } from "../api/stream";
 import { LiveBadge, LivePanel } from "../components/LivePanel";
@@ -184,6 +185,7 @@ export function TaskDetailPage({ id }: { id: string }) {
         <dl className="facts">
           <div><dt>Created</dt><dd>{formatDate(t.created_at)}</dd></div>
           <div><dt>Budget</dt><dd>{formatUsd(t.budget_usd)}</dd></div>
+          {t.file && <div><dt>Data file</dt><dd>{t.file.filename} ({formatBytes(t.file.size_bytes)})</dd></div>}
           {t.completed_at && <div><dt>Finished</dt><dd>{formatDate(t.completed_at)}</dd></div>}
         </dl>
       </section>

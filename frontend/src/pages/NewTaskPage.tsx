@@ -1,6 +1,7 @@
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
+import { checkCsvFile, deleteFile, formatBytes, uploadFile, type UploadedFile } from "../api/files";
 import { createTask } from "../api/tasks";
 import { navigate } from "../lib/router";
 
@@ -12,8 +13,17 @@ const TEMPLATES = [
   { label: "SEO audit", text: "Audit the SEO of my homepage and list the five most important fixes, with keyword suggestions." },
 ];
 
+function describeUpload(err: unknown): string {
+  if (!(err instanceof ApiError)) return "Could not upload the file. Try again.";
+  if (err.code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";
+  if (err.code === "TOO_MANY_FILES") return "You already have several uploaded files that no task uses. Create a task with one of them, or remove it, first.";
+  if (err.code === "FILE_TOO_LARGE" || err.code === "FILE_TYPE_NOT_ALLOWED" || err.code === "FILE_INVALID") return err.message; // server ka saaf, user ke liye likha hua jawab
+  return "Could not upload the file. Try again.";
+}
+
 function describe(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
+  if (err.code === "FILE_NOT_FOUND" || err.code === "FILE_IN_USE") return "The attached file is no longer available. Remove it and attach it again.";
   if (err.code === "TOO_MANY_ACTIVE_TASKS") return "You have too many active tasks. Finish or cancel one, then try again.";
   if (err.code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";
   if (err.code === "VALIDATION_ERROR") return "Check the task description and budget, then try again.";
@@ -21,18 +31,61 @@ function describe(err: unknown): string {
 }
 
 export function NewTaskPage() {
-  const ids = { request: useId(), budget: useId() };
+  const ids = { request: useId(), budget: useId(), file: useId() };
   const [request, setRequest] = useState("");
   const [budget, setBudget] = useState("0.50");
   const [errors, setErrors] = useState<{ request?: string; budget?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [file, setFile] = useState<UploadedFile | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const fileRef = useRef<UploadedFile | null>(null);
+  const submitted = useRef(false);
+  const picker = useRef<HTMLInputElement | null>(null);
+
+  // Task bane baghair page chhora to uploaded file hata do (best effort); task ban gaya to file task ke saath rehti hai.
+  useEffect(
+    () => () => {
+      if (fileRef.current && !submitted.current) void deleteFile(fileRef.current.id).catch(() => undefined);
+    },
+    [],
+  );
+
+  async function onPick(e: ChangeEvent<HTMLInputElement>) {
+    const chosen = e.currentTarget.files?.[0];
+    e.currentTarget.value = ""; // wahi file dobara chunne par bhi change event aaye
+    if (!chosen || uploading) return;
+    setFileError(null);
+    const problem = checkCsvFile(chosen.name, chosen.size);
+    if (problem) return setFileError(problem);
+    setUploading(true);
+    try {
+      const content = await chosen.text();
+      const uploaded = await uploadFile(chosen.name, content);
+      if (fileRef.current) void deleteFile(fileRef.current.id).catch(() => undefined); // pehli file badli gayi
+      fileRef.current = uploaded;
+      setFile(uploaded);
+    } catch (err) {
+      setFileError(describeUpload(err));
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  function removeFile() {
+    const f = fileRef.current;
+    fileRef.current = null;
+    setFile(null);
+    setFileError(null);
+    if (f) void deleteFile(f.id).catch(() => undefined);
+  }
 
   const length = request.trim().length;
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault();
-    if (pending) return;
+    if (pending || uploading) return;
     setFormError(null);
     const amount = Number(budget);
     const next: typeof errors = {};
@@ -44,7 +97,8 @@ export function NewTaskPage() {
 
     setPending(true);
     try {
-      const task = await createTask(request.trim(), amount);
+      const task = await createTask(request.trim(), amount, file?.id);
+      submitted.current = true;
       navigate(`/tasks/${task.id}`);
     } catch (err) {
       setFormError(describe(err));
@@ -58,8 +112,8 @@ export function NewTaskPage() {
       <p className="page-sub">Describe what you need done. The manager agent will turn it into a plan.</p>
 
       <p className="notice">
-        The agent workforce is not connected yet, so new tasks are saved and wait in the queue. They start running once
-        the agents are switched on in a later release.
+        Research, data analysis and writing run for real when the backend has an AI key (and a search key for research).
+        Without them, and for the other agents, steps are simulated and labelled as such.
       </p>
 
       <form className="task-form" onSubmit={onSubmit} noValidate>
@@ -103,6 +157,39 @@ export function NewTaskPage() {
           ))}
         </div>
 
+        <div className="field">
+          <span className="field-label" id={`${ids.file}-label`}>
+            Data file <span className="muted">(optional, CSV)</span>
+          </span>
+          <input ref={picker} id={ids.file} className="visually-hidden" type="file" accept=".csv,text/csv" onChange={(e) => void onPick(e)} aria-labelledby={`${ids.file}-label`} aria-describedby={`${ids.file}-hint`} tabIndex={-1} />
+          {file ? (
+            <div className="file-chip" data-testid="file-chip">
+              <span className="file-chip-name">{file.filename}</span>
+              <span className="muted">
+                {file.rows.toLocaleString("en-US")} row{file.rows === 1 ? "" : "s"}, {file.columns.length} column{file.columns.length === 1 ? "" : "s"}, {formatBytes(file.size_bytes)}
+              </span>
+              <button type="button" className="button button-quiet" onClick={removeFile} disabled={pending}>
+                Remove
+              </button>
+            </div>
+          ) : (
+            <div>
+              <button type="button" className="button" onClick={() => picker.current?.click()} disabled={uploading || pending} aria-describedby={`${ids.file}-hint`}>
+                {uploading ? "Uploading…" : "Choose a CSV file"}
+              </button>
+            </div>
+          )}
+          {fileError ? (
+            <p id={`${ids.file}-hint`} className="field-error" role="alert">
+              {fileError}
+            </p>
+          ) : (
+            <p id={`${ids.file}-hint`} className="field-hint">
+              Up to 2 MB. The Data Analyst calculates the numbers in code. If an AI model writes the explanation, it only sees summary numbers and a few category names, never your rows.
+            </p>
+          )}
+        </div>
+
         <div className="field field-narrow">
           <label htmlFor={ids.budget}>Budget (USD)</label>
           <input
@@ -119,7 +206,7 @@ export function NewTaskPage() {
         </div>
 
         <div className="form-actions">
-          <button type="submit" className="button button-primary" disabled={pending}>
+          <button type="submit" className="button button-primary" disabled={pending || uploading}>
             {pending ? "Creating…" : "Create task"}
           </button>
         </div>

@@ -21,6 +21,7 @@ def derive_title(request: str) -> str:
 
 
 class TaskCreate(BaseModel):
+    file_id: uuid.UUID | None = None  # pehle POST /files se upload ki hui CSV (apni, aur kisi task se juri na ho)
     request: str = Field(min_length=10, max_length=5000)
     title: str | None = Field(default=None, max_length=TITLE_MAX)
     budget_usd: Decimal = Field(default=Decimal("0.50"), gt=0, le=20, max_digits=10, decimal_places=4)
@@ -94,7 +95,33 @@ class UsageOut(BaseModel):
     cost_usd: float = 0.0
 
 
+class FileRef(BaseModel):
+    """Task se juri file ka chhota naqsha (path kabhi bahar nahi jata)."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    filename: str
+    size_bytes: int
+
+
+class ColumnOut(BaseModel):
+    name: str
+    type: str
+
+
+class FileUploaded(FileRef):
+    rows: int
+    columns: list[ColumnOut]
+
+
+class FileCreate(BaseModel):
+    filename: str = Field(min_length=1, max_length=200)
+    content: str = Field(min_length=1, max_length=2_100_000)  # asli hadd service mein bytes mein check hoti hai
+
+
 class TaskDetail(TaskOut):
+    file: FileRef | None = None
     plan: dict[str, Any] | None = None
     result: dict[str, Any] | None = None
     steps: list[StepOut] = []

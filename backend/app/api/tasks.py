@@ -13,8 +13,8 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.models import Task, User
 from app.db.session import get_db, get_sessionmaker
-from app.schemas.task import EventList, EventOut, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
-from app.services import task_service
+from app.schemas.task import EventList, EventOut, FileRef, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
+from app.services import file_service, task_service
 from app.streaming.limiter import StreamLimiter
 from app.streaming.sse import parse_last_event_id, stream_task
 from app.streaming.store import fetch_snapshot
@@ -26,6 +26,8 @@ def _detail(db: Session, task: Task) -> TaskDetail:
     out = TaskDetail.model_validate(task)
     out.steps = [StepOut.model_validate(s) for s in task_service.get_steps(db, task.id)]
     out.usage = task_service.get_usage(db, task.id)
+    attached = file_service.for_task(db, task.id)
+    out.file = FileRef.model_validate(attached) if attached else None
     return out
 
 

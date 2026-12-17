@@ -32,7 +32,14 @@ export interface TaskUsage {
   cost_usd: number;
 }
 
+export interface TaskFile {
+  id: string;
+  filename: string;
+  size_bytes: number;
+}
+
 export interface TaskDetail extends Task {
+  file?: TaskFile | null;
   usage: TaskUsage;
   plan: Record<string, unknown> | null;
   result: Record<string, unknown> | null;
@@ -75,8 +82,8 @@ export function buildListQuery({ status, q, page = 1, pageSize = DEFAULT_PAGE_SI
   return s ? `?${s}` : "";
 }
 
-export const createTask = (request: string, budgetUsd: number): Promise<Task> =>
-  apiFetch<Task>("/tasks", { method: "POST", body: JSON.stringify({ request, budget_usd: budgetUsd }) });
+export const createTask = (request: string, budgetUsd: number, fileId?: string): Promise<Task> =>
+  apiFetch<Task>("/tasks", { method: "POST", body: JSON.stringify({ request, budget_usd: budgetUsd, ...(fileId ? { file_id: fileId } : {}) }) });
 
 export const listTasks = (params: ListParams): Promise<TaskList> =>
   apiFetch<TaskList>(`/tasks${buildListQuery(params)}`);
