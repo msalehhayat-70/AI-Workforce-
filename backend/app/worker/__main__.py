@@ -11,10 +11,12 @@ from app.db.session import get_sessionmaker
 from app.llm.errors import ProviderNotConfigured
 from app.llm.factory import build_gateway
 from app.llm.store import DbUsageStore
+from app.agents.analyst import DataAnalystAgent
 from app.agents.qa import QAReviewer
 from app.agents.research import ResearchAgent
 from app.agents.writer import ContentAgent
 from app.agents.router import AgentRouter
+from app.data.store import DbFileStore
 from app.graph.runner import SimulatedRunner
 from app.graph.store import DbStepSink
 from app.manager.handler import make_manager_handler
@@ -61,6 +63,7 @@ def main() -> None:
         sys.exit(2)
     log.info("search ready", extra={"provider": search.name})
     simulated = SimulatedRunner(settings.worker_demo_step_seconds)
+    file_store = DbFileStore(sessions, settings.upload_dir)
 
     queue = DbQueue(sessions, max_attempts=settings.worker_max_attempts, lease_seconds=settings.worker_lease_seconds)
     worker = Worker(
@@ -71,8 +74,14 @@ def main() -> None:
             None,
             lambda claim: DbStepSink(sessions, claim),
             max_parallel=settings.worker_max_parallel_steps,
+            files=file_store,
             runner_factory=lambda claim, plan: AgentRouter(
                 {
+                    **(
+                        {"data_analyst": DataAnalystAgent(gateway, file_store, task_id=claim.id)}
+                        if file_store.for_task(claim.id) is not None  # file nahi to analyst simulated hi rehta hai
+                        else {}
+                    ),
                     "research": ResearchAgent(gateway, search, task_id=claim.id, results_per_query=settings.search_results_per_query),
                     "content": ContentAgent(gateway, QAReviewer(gateway, task_id=claim.id), plan, task_id=claim.id),
                 },
@@ -86,7 +95,7 @@ def main() -> None:
     stop = threading.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())  # Ctrl+C par maujooda task khatam kar ke band
-    log.info("manager handler ready (research and writing with QA run for real; other agents are still simulated)")
+    log.info("manager handler ready (research, data analysis, and writing with QA run for real; other agents are still simulated)")
     worker.run_forever(stop)
 
 

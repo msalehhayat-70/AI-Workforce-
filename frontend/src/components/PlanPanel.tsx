@@ -1,4 +1,8 @@
+import { useId } from "react";
+
 import type { TaskDetail, TaskStep } from "../api/tasks";
+import { columnSummary, narrativeLabel, parseAnalysis, type AnalysisView } from "../lib/analysis";
+import { Chart } from "./Chart";
 import { inlineParts, parseContent, toBlocks, type ContentView } from "../lib/content";
 import { parseResearch, safeUrl, type ResearchView } from "../lib/research";
 import { agentColorVar, agentLabel, dependsLabel, orderSteps, parsePlan, sourceLabel, stepStatusLabel } from "../lib/plan";
@@ -53,6 +57,7 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
               const simulated = isSimulated(s);
               const research = s.agent === "research" ? parseResearch(s.output) : null;
               const content = s.agent === "content" ? parseContent(s.output) : null;
+              const analysis = s.agent === "data_analyst" ? parseAnalysis(s.output) : null;
               return (
                 <li key={s.id} className="plan-step" style={{ ["--agent" as string]: agentColorVar(s.agent) }}>
                   <div className="plan-step-head">
@@ -63,6 +68,7 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
                   </div>
                   <p className="plan-step-text">{s.instruction}</p>
                   {s.error && (s.status === "failed" || s.status === "skipped") && <p className="step-error">{s.error}</p>}
+                  {analysis && <AnalysisOutput view={analysis} />}
                   {research && <ResearchOutput view={research} />}
                   {content && <ContentOutput view={content} />}
                 </li>
@@ -72,6 +78,97 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
         )}
       </section>
     </>
+  );
+}
+
+function AnalysisOutput({ view }: { view: AnalysisView }) {
+  const uid = useId();
+  return (
+    <details className="research analysis" open>
+      <summary>
+        Data analysis: {view.filename}{" "}
+        <span className="muted">
+          ({view.rows.toLocaleString("en-US")} row{view.rows === 1 ? "" : "s"}, {view.columnCount} column{view.columnCount === 1 ? "" : "s"})
+        </span>
+      </summary>
+      <p className="trust-line">Every number below was calculated by code from your file. {narrativeLabel(view.narrativeSource)}.</p>
+      {view.raggedRows > 0 && (
+        <p className="sample-banner">
+          {view.raggedRows} row{view.raggedRows === 1 ? " had" : "s had"} a different number of cells than the header. Missing cells were left empty and extra cells were dropped.
+        </p>
+      )}
+      {view.notes.map((n) => (
+        <p key={n} className="sample-banner">
+          {n}
+        </p>
+      ))}
+      {view.summary && <p className="research-summary">{view.summary}</p>}
+      {view.insights.length > 0 && (
+        <>
+          <h3 className="panel-sub">Key findings</h3>
+          <ul className="research-findings">
+            {view.insights.map((i) => (
+              <li key={i.text}>
+                {i.text}{" "}
+                {i.facts.map((id) => (
+                  <a key={id} className="cite" href={`#${uid}-${id}`}>
+                    {id}
+                  </a>
+                ))}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {view.charts.length > 0 && (
+        <div className="chart-grid-wrap">
+          {view.charts.map((c) => (
+            <Chart key={c.id} spec={c} />
+          ))}
+        </div>
+      )}
+      {view.columns.length > 0 && (
+        <>
+          <h3 className="panel-sub">Columns</h3>
+          <div className="chart-table-wrap">
+            <table className="chart-table columns-table">
+              <thead>
+                <tr>
+                  <th scope="col">Name</th>
+                  <th scope="col">Type</th>
+                  <th scope="col" className="num">
+                    Empty
+                  </th>
+                  <th scope="col">Summary</th>
+                </tr>
+              </thead>
+              <tbody>
+                {view.columns.map((c) => (
+                  <tr key={c.name}>
+                    <th scope="row">{c.name}</th>
+                    <td>{c.type}</td>
+                    <td className="num">{c.missing}</td>
+                    <td>{columnSummary(c)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {view.facts.length > 0 && (
+        <>
+          <h3 className="panel-sub">The numbers behind this</h3>
+          <ol className="research-sources fact-list">
+            {view.facts.map((f) => (
+              <li key={f.id} id={`${uid}-${f.id}`}>
+                <span className="cite">{f.id}</span> {f.text}
+              </li>
+            ))}
+          </ol>
+        </>
+      )}
+    </details>
   );
 }
 

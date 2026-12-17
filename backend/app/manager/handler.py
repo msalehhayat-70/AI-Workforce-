@@ -15,7 +15,11 @@ PERMANENT = (BudgetExceeded, LLMAuthError, LLMRequestError, LLMResponseError, Pr
 
 
 class PlannerLike(Protocol):
-    def plan(self, request: str, *, task_id: str) -> Plan: ...
+    def plan(self, request: str, *, task_id: str) -> Plan: ...  # asli Planner ke paas ek optional `has_data_file` bhi hai
+
+
+class FileCheck(Protocol):
+    def for_task(self, task_id: str) -> Any: ...
 
 
 class PlanSink(Protocol):
@@ -29,6 +33,7 @@ def make_manager_handler(
     sink_factory: Callable[[Claim], StepSink] | None = None,
     max_parallel: int = 3,
     runner_factory: Callable[[Claim, Plan], StepRunner] | None = None,
+    files: FileCheck | None = None,
 ) -> Handler:
     """`runner` (ya task-wise `runner_factory`) aur `sink_factory` hon to plan chalta hai; warna sirf plan banta aur save hota hai."""
 
@@ -36,7 +41,10 @@ def make_manager_handler(
         ctx.checkpoint("Reading the request")
         ctx.checkpoint("Planning the work")
         try:
-            plan = planner.plan(claim.request, task_id=claim.id)
+            if files is not None and files.for_task(claim.id) is not None:
+                plan = planner.plan(claim.request, task_id=claim.id, has_data_file=True)  # kwarg sirf file hone par: purane planners chalte rahen
+            else:
+                plan = planner.plan(claim.request, task_id=claim.id)
         except PERMANENT as exc:
             raise PermanentFailure(getattr(exc, "user_message", None) or "Planning failed.") from exc
         ctx.checkpoint("Saving the plan")

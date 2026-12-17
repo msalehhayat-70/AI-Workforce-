@@ -38,6 +38,20 @@ def gather(inputs: dict[str, dict[str, Any]]) -> tuple[dict[str, dict[str, str]]
     summaries: list[str] = []
     for key in sorted(inputs):
         out = inputs[key]
+        if isinstance(out.get("dataset"), dict) and isinstance(out.get("insights"), list):
+            # Data Analyst ka output: file ek "source" (url ke baghair), uske verified insights findings
+            name = out["dataset"].get("filename") if isinstance(out["dataset"].get("filename"), str) else "data file"
+            title = f"Dataset: {name}"[:150]
+            ident = next((i for i, s in sources.items() if s["title"] == title and not s["url"]), None)
+            if ident is None:
+                ident = f"S{len(sources) + 1}"
+                sources[ident] = {"title": title, "url": "", "snippet": out["summary"][:300] if isinstance(out.get("summary"), str) else ""}
+            for ins in out["insights"]:
+                if isinstance(ins, dict) and isinstance(ins.get("text"), str):
+                    findings.append({"claim": ins["text"], "sources": [ident]})
+            if isinstance(out.get("summary"), str):
+                summaries.append(out["summary"])
+            continue
         if not isinstance(out.get("sources"), list) or not isinstance(out.get("findings"), list):
             continue  # simulated ya doosre agent ka output: yahan kaam ka nahi
         remap: dict[str, str] = {}

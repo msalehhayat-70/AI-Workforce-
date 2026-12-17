@@ -25,9 +25,12 @@ def _short(request: str, n: int = 160) -> str:
     return one if len(one) <= n else one[: n - 1].rstrip() + "…"
 
 
-def rule_based_plan(request: str) -> Plan:
+def rule_based_plan(request: str, *, has_data_file: bool = False) -> Plan:
     text = request.lower()
     chosen = [a for a, words in _KEYWORDS if any(re.search(r"\b" + re.escape(w), text) for w in words)]
+    if has_data_file and "data_analyst" not in chosen:
+        chosen.append("data_analyst")  # user ne CSV di hai: uska analysis lazmi
+        chosen.sort(key=[a for a, _ in _KEYWORDS].index)
     if not chosen:
         chosen = ["research", "content"]
     ids = {agent: f"s{i}" for i, agent in enumerate(chosen, 1)}

@@ -42,8 +42,14 @@ Answer with a single JSON object and nothing else:
   "steps": [{{"id": "s1", "agent": "research", "instruction": "...", "depends_on": [], "expected_output": "..."}}]}}"""
 
 
-def _user_prompt(request: str) -> str:
-    return f"Task from the user:\n<task>\n{request}\n</task>\n\nReturn the plan JSON."
+def _user_prompt(request: str, has_data_file: bool = False) -> str:
+    note = (
+        "\nThe user attached a CSV data file. Include a data_analyst step that analyses it; "
+        "steps that write about the data must depend on that step.\n"
+        if has_data_file
+        else ""
+    )
+    return f"Task from the user:\n<task>\n{request}\n</task>\n{note}\nReturn the plan JSON."
 
 
 def _repair_prompt(errors: list[str]) -> str:
@@ -56,11 +62,11 @@ class Planner:
         self.gateway = gateway
         self.max_repairs = max_repairs
 
-    def plan(self, request: str, *, task_id: str) -> Plan:
+    def plan(self, request: str, *, task_id: str, has_data_file: bool = False) -> Plan:
         if self.gateway.provider.name == "fake":
-            return rule_based_plan(request)  # offline: koi LLM call nahi, koi cost nahi
+            return rule_based_plan(request, has_data_file=has_data_file)  # offline: koi LLM call nahi, koi cost nahi
 
-        messages: tuple[Message, ...] = (Message("user", _user_prompt(request)),)
+        messages: tuple[Message, ...] = (Message("user", _user_prompt(request, has_data_file)),)
         errors: list[str] = []
         for attempt in range(self.max_repairs + 1):
             reply = self.gateway.complete(
@@ -71,6 +77,11 @@ class Planner:
             except PlanInvalid as exc:
                 errors = exc.errors
                 log.warning("manager plan invalid", extra={"task_id": task_id, "attempt": attempt + 1, "errors": errors})
+                messages = (*messages, Message("assistant", reply.text), Message("user", _repair_prompt(errors)))
+                continue
+            if has_data_file and not any(s.agent == "data_analyst" for s in plan.steps):
+                errors = ["The user attached a CSV file, so the plan must include a data_analyst step"]
+                log.warning("manager plan ignored the attached file", extra={"task_id": task_id, "attempt": attempt + 1})
                 messages = (*messages, Message("assistant", reply.text), Message("user", _repair_prompt(errors)))
                 continue
             plan.source = f"llm:{reply.model}"
