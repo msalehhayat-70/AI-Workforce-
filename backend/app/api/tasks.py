@@ -1,15 +1,23 @@
 import uuid
+from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import get_current_user
 from app.core.config import Settings, get_settings
+from app.core.errors import AppError
 from app.db.models import Task, User
-from app.db.session import get_db
+from app.db.session import get_db, get_sessionmaker
 from app.schemas.task import EventList, EventOut, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
 from app.services import task_service
+from app.streaming.limiter import StreamLimiter
+from app.streaming.sse import parse_last_event_id, stream_task
+from app.streaming.store import fetch_snapshot
 
 router = APIRouter(prefix="/tasks", tags=["tasks"])
 
@@ -62,6 +70,58 @@ def task_events(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> EventList:
-    """Activity log. `after` = last dekhi hui event id (sirf naye chahiye hon to). Live SSE stream Day 13 mein aayegi."""
+    """Activity log. `after` = last dekhi hui event id (sirf naye chahiye hon to). Live updates ke liye `/stream`."""
     task_service.get_task(db, user.id, task_id)  # doosre ka task = 404
     return EventList(items=[EventOut.model_validate(e) for e in task_service.list_events(db, task_id, after)])
+
+
+@lru_cache
+def get_stream_limiter() -> StreamLimiter:
+    return StreamLimiter(get_settings().max_streams_per_user)
+
+
+@router.get("/{task_id}/stream")
+async def stream_events(
+    task_id: uuid.UUID,
+    after: Annotated[int, Query(ge=0)] = 0,
+    last_event_id: Annotated[str | None, Header(alias="Last-Event-ID")] = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+    limiter: StreamLimiter = Depends(get_stream_limiter),
+) -> StreamingResponse:
+    """Server-Sent Events: task ke events (`task_event`) aur status/steps (`progress`) live. Khatam par `end`.
+
+    Auth normal Bearer header se (browser ka EventSource header nahi bhej sakta, is liye frontend fetch se parhta hai).
+    `Last-Event-ID` (ya `after`) se reconnect wahin se. Delivery at-least-once: client event id se duplicate hataye.
+    """
+    task_service.get_task(db, user.id, task_id)  # doosre ka task = 404, stream shuru hone se pehle
+    db.close()  # connection pool ko wapas: stream 5 minute chal sakti hai, connection pakad ke nahi rakhna
+    lease = limiter.lease(user.id)
+    if lease is None:
+        raise AppError("TOO_MANY_STREAMS", "Bohat si live streams khuli hain, kuch band kar ke dobara koshish karein", 429)
+
+    session_factory = get_sessionmaker()
+
+    async def fetch(cursor: int):
+        return await run_in_threadpool(fetch_snapshot, session_factory, task_id, cursor)
+
+    async def body():
+        try:
+            async for chunk in stream_task(
+                fetch,
+                after=max(after, parse_last_event_id(last_event_id)),
+                poll_seconds=settings.stream_poll_seconds,
+                heartbeat_seconds=settings.stream_heartbeat_seconds,
+                max_seconds=settings.stream_max_seconds,
+            ):
+                yield chunk
+        finally:
+            lease.release()  # client chala gaya ho (cancel) tab bhi hadd wapas
+
+    return StreamingResponse(
+        body(),
+        media_type="text/event-stream",
+        background=BackgroundTask(lease.release),  # generator kabhi shuru hi na hua ho to bhi
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no", "Connection": "keep-alive"},
+    )

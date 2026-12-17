@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.12.0"
+    version: str = "0.13.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -30,6 +30,10 @@ class Settings(BaseSettings):
     worker_lease_seconds: int = 60  # worker mar jaye to itni der baad task koi aur utha sakta hai
     worker_max_attempts: int = 3  # ek task par zyada se zyada itni koshishen
     worker_demo_step_seconds: float = 1.0  # demo handler ke har step ka waqt
+    stream_poll_seconds: float = 1.0  # live stream database ko itni der baad dekhti hai
+    stream_heartbeat_seconds: float = 15.0  # khamoshi mein ": ping" taake proxy connection na toray
+    stream_max_seconds: int = 300  # ek connection zyada se zyada itni der; client Last-Event-ID se dobara jorta hai
+    max_streams_per_user: int = 5  # ek user ki ek saath live streams (process ke andar)
     worker_max_parallel_steps: int = 3  # ek task ke itne independent steps ek saath chal sakte hain
     # LLM gateway. Default "fake": koi network/paisa nahi. Asli provider ke liye key, model aur price .env mein dein.
     llm_provider: Literal["fake", "gemini", "anthropic"] = "fake"

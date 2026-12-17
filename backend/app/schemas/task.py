@@ -78,6 +78,7 @@ class EventOut(BaseModel):
     type: str
     message: str
     created_at: datetime
+    step_id: uuid.UUID | None = None  # step ka event ho to; frontend ki timeline isi se step jodti hai
 
 
 class EventList(BaseModel):
