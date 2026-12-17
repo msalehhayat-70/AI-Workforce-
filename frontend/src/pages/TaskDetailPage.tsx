@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError } from "../api/client";
 import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } from "../api/tasks";
+import { openTaskStream } from "../api/stream";
+import { LiveBadge, LivePanel } from "../components/LivePanel";
 import { PlanPanel } from "../components/PlanPanel";
 import { StatusChip } from "../components/StatusChip";
 import { Link } from "../lib/router";
+import { startLive, type LiveState } from "../lib/live";
 import { mergeEvents, POLL_MS, shouldPoll } from "../lib/polling";
 import { budgetUsed, formatCost, formatDate, formatUsd, TERMINAL } from "../lib/taskStatus";
 
@@ -19,6 +22,8 @@ export function TaskDetailPage({ id }: { id: string }) {
   const [cancelling, setCancelling] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [events, setEvents] = useState<TaskEvent[]>([]);
+  const [live, setLive] = useState<LiveState | null>(null);
+  const lastIdRef = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -37,9 +42,53 @@ export function TaskDetailPage({ id }: { id: string }) {
     };
   }, [id]);
 
-  // Jab tak task badal sakta hai: har POLL_MS par naya status aur naye events.
-  const polling = view.state === "ok" && shouldPoll(view.task.status);
   const lastEventId = events.length > 0 ? events[events.length - 1]!.id : 0;
+  lastIdRef.current = lastEventId;
+  const changing = view.state === "ok" && shouldPoll(view.task.status);
+
+  // Live (SSE): jab tak task badal sakta hai. Stream sirf "kuch badla" batati hai; asli haal hamesha getTask se aata hai.
+  const refresh = useCallback(() => {
+    return Promise.all([getTask(id), getTaskEvents(id, lastIdRef.current)]).then(
+      ([task, r]) => {
+        setEvents((old) => mergeEvents(old, r.items));
+        setView((v) => (v.state === "ok" ? { state: "ok", task } : v));
+      },
+      () => undefined,
+    );
+  }, [id]);
+  useEffect(() => {
+    if (!changing) {
+      setLive(null);
+      return;
+    }
+    if (typeof ReadableStream === "undefined" || typeof TextDecoder === "undefined") {
+      setLive("polling"); // purana browser: seedha polling
+      return;
+    }
+    let busy = false;
+    let again = false;
+    const refreshOnce = (): void => {
+      if (busy) { again = true; return; } // progress ki jhari: ek waqt mein ek hi refresh, baad mein ek aur
+      busy = true;
+      void refresh().finally(() => {
+        busy = false;
+        if (again) { again = false; refreshOnce(); }
+      });
+    };
+    const conn = startLive(
+      {
+        onEvent: (e) => setEvents((old) => mergeEvents(old, [e])),
+        onProgress: refreshOnce,
+        onEnd: refreshOnce,
+        onState: setLive,
+      },
+      { open: openTaskStream(id) },
+    );
+    return () => conn.stop();
+  }, [changing, id, refresh]);
+
+  // Fallback: live na chale to har POLL_MS par naya status aur naye events.
+  const polling = changing && live === "polling";
   useEffect(() => {
     if (!polling) return;
     let active = true;
@@ -104,7 +153,7 @@ export function TaskDetailPage({ id }: { id: string }) {
         <div>
           <h1 className="page-title">{t.title}</h1>
           <p className="page-sub">
-            <StatusChip status={t.status} />
+            <StatusChip status={t.status} /> <LiveBadge state={live} finished={finished} />
           </p>
         </div>
         {!finished && !confirming && (
@@ -139,6 +188,7 @@ export function TaskDetailPage({ id }: { id: string }) {
         </dl>
       </section>
 
+      <LivePanel steps={t.steps} plan={t.plan} events={events} taskStatus={t.status} live={live} finished={finished} simulated={(s) => (typeof s.output?.["simulated"] === "boolean" ? s.output["simulated"] === true : t.result?.["demo"] === true)} />
       {t.result && (
         <section className="panel">
           <h2 className="panel-title">{t.result["demo"] === true ? "Demo result" : "Result"}</h2>

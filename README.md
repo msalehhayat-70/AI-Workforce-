@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.12.0, Day 12 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **The other agents (Data Analyst, SEO, Developer) are not built yet** (Day 14 onward) and their steps are still simulated. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but only research and content steps do real work; every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.13.0, Day 13 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **The other agents (Data Analyst, SEO, Developer) are not built yet** (Day 14 onward) and their steps are still simulated. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but only research and content steps do real work; every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -23,11 +23,12 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 13. [The graph executor in detail](#the-graph-executor-in-detail)
 14. [The Research agent in detail](#the-research-agent-in-detail)
 15. [The Writer and QA in detail](#the-writer-and-qa-in-detail)
-15. [Testing](#testing)
-16. [Design decisions](#design-decisions)
-17. [Roadmap](#roadmap)
-18. [Documentation](#documentation)
-19. [Troubleshooting](#troubleshooting)
+16. [Live updates in detail](#live-updates-in-detail)
+17. [Testing](#testing)
+18. [Design decisions](#design-decisions)
+19. [Roadmap](#roadmap)
+20. [Documentation](#documentation)
+21. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -58,7 +59,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.12.0)
+### Built and tested (v0.13.0)
 
 | Area | What exists |
 |---|---|
@@ -72,12 +73,13 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Manager (planner)** | Turns a request into a plan (goal, deliverable, success criteria, up to 8 steps with agents and dependencies). The plan is validated in code (known agents, no cycles, no bad references, step limit) before it is saved. With the `fake` provider it uses offline rules; with a real provider the model drafts it and gets up to 2 repair rounds if validation fails. The plan and steps are saved to the database and shown on the task page |
 | **Graph executor** | Runs a validated plan as a dependency graph: a step starts as soon as its own dependencies finish, independent steps run in parallel (limit `AIW_WORKER_MAX_PARALLEL_STEPS`, default 3), a step receives only its dependencies' outputs, a failed step makes its dependents skip while other branches continue, and every step change plus its event is saved fenced and in one transaction. Cancelling stops the run |
 | **Research agent** | Turns a research step into search queries, runs web search (Tavily, or offline sample data), numbers the sources S1, S2, ..., and asks the model for a summary with findings that cite those sources. Code checks the answer: a finding must cite at least one existing source, unknown citations are removed, claims without a source are dropped. The task page shows the summary, findings with citation chips, gaps ("Not covered") and the source list with safe links |
+| **Live task page** | A task page that is still running opens a live stream (server-sent events) and updates by itself, usually within a second: status, activity lines, the **agent graph** (each plan step as a node, coloured by agent, running ones glow, active dependencies animate) and a **timeline** (one bar per step; bars that overlap ran in parallel). If the connection drops it reconnects and resumes from the last event it saw; if streaming does not work at all it falls back to polling every 3 seconds, and a badge always says which mode is active (Live, Reconnecting, or Updating every few seconds) |
 | **Content writer + QA** | Writes a Markdown draft from the research findings of the steps it depends on, citing sources with markers like [S1]. A QA review checks the draft (automatic checks in code, plus an AI review against the plan's success criteria). If it fails, the writer rewrites with the reviewer's notes, at most 2 times. A draft that still fails is returned marked "needs review", never silently as good. Every review is saved in the `qa_reviews` table and shown on the task page (QA badge, quality notes, revision history) |
 | **Demo result** | Steps of agents that are not built yet are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
 ### Planned (not built yet)
 
-live agent graph over SSE (13), Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+Data Analyst (14), SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and n8n webhooks (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -116,7 +118,7 @@ flowchart TB
 
 ```mermaid
 flowchart LR
-    FE[React dashboard] -->|REST + polling| API[FastAPI]
+    FE[React dashboard] -->|REST + live SSE stream| API[FastAPI]
     API --> DB[(PostgreSQL)]
     W[Worker, python -m app.worker] -->|claim, lease, events| DB
     W --> H[Manager handler]
@@ -212,6 +214,7 @@ ai-workforce/
 │   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
 │   │   ├── manager/            catalogue, plan (schema + validation), rules, planner, sql, store, handler
 │   │   ├── graph/              state (shared state), executor, runner (step runner interface + simulated), sql, store
+│   │   ├── streaming/          sse (stream generator), limiter, sql, store: live updates
 │   │   ├── agents/             research, writer (Content writer + revision loop), qa (QA reviewer), router (picks the agent for a step)
 │   │   ├── search/             providers (fake, Tavily), http, models, errors
 │   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
@@ -220,8 +223,8 @@ ai-workforce/
     ├── src/
     │   ├── api/                HTTP client (token handling, refresh), auth and task calls
     │   ├── auth/               AuthContext
-    │   ├── components/         AppShell, Roster, StatusChip, PlanPanel, ThemeToggle, Logo
-    │   ├── lib/                router, theme, polling, task status and plan helpers
+    │   ├── components/         AppShell, Roster, StatusChip, PlanPanel, LivePanel (agent graph + timeline), ThemeToggle, Logo
+    │   ├── lib/                router, theme, polling, sse (parser), live (reconnect logic), graph, timeline, task status and plan helpers
     │   └── pages/              Auth, Overview, NewTask, History, TaskDetail
     └── tests/
 ```
@@ -295,6 +298,10 @@ All settings come from environment variables (or `backend/.env`), prefixed `AIW_
 | `AIW_CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list |
 | `AIW_LOG_LEVEL` | `INFO` | |
 | `AIW_MAX_ACTIVE_TASKS_PER_USER` | `10` | Active (unfinished) task limit per user |
+| `AIW_STREAM_POLL_SECONDS` | `1.0` | How often a live stream checks the database |
+| `AIW_STREAM_HEARTBEAT_SECONDS` | `15` | Quiet-time keep-alive so proxies do not cut the connection |
+| `AIW_STREAM_MAX_SECONDS` | `300` | One connection lasts at most this long; the browser reconnects and resumes |
+| `AIW_MAX_STREAMS_PER_USER` | `5` | Live streams one user may have open at once (per server process) |
 | `AIW_WORKER_POLL_SECONDS` | `2` | Wait before checking an empty queue again |
 | `AIW_WORKER_LEASE_SECONDS` | `60` | How long a task stays reserved without a heartbeat before another worker may take it |
 | `AIW_WORKER_MAX_ATTEMPTS` | `3` | Attempts per task before it is marked failed |
@@ -388,7 +395,7 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 41 tests |
+| Frontend unit tests | `cd frontend && npm test` | 77 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -402,7 +409,8 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Graph executor**: 17 tests with real threads and a fake database: two independent steps must be inside the runner at the same moment (a barrier fails otherwise), dependent steps never overlap, the parallel limit holds, a step starts as soon as its own dependencies finish (without waiting for unrelated slow steps), a step receives only its dependencies' outputs, a failure skips dependents but sibling branches finish, unexpected errors are hidden from the user, and cancel or a lost lease stops the run (even during a long step). Deliberately breaking parallelism, the skip rule, the parallel limit, the readiness check, the cancel check or the refused-write check made tests fail. The step SQL ran against PostgreSQL 16 (16 checks, including 4 separate connections finishing steps at once and 4 racing to finish the same step, where exactly one wins); removing the fencing, the status guard or the task-status gate made checks fail.
 - **Research agent and search**: 51 tests with a fake search service and a fake LLM (no internet): request shape and auth header of the Tavily call, result parsing and cleaning, unsafe URLs (`javascript:`, `file:`, `data:`, URLs with a password) dropped, error codes mapped to safe messages (the API key never appears in them), retry with the provider's wait time, duplicate URLs merged, at most 8 sources, one repair round for an invalid model answer, unknown and missing citations removed, a source that tries to close its own tag or give instructions cannot escape its block, budget/credential/transient LLM errors turning into a clear step failure, offline mode clearly marked simulated. Deliberately breaking the citation check, the no-source rule, the tag defanging, URL de-duplication, the simulated flag and the URL scheme check made tests fail. **Not tested here:** a real call to Tavily (no network or key in the authoring environment), so the request/response handling follows the documentation but has not run against the live service.
 - **Writer and QA**: 23 tests with a fake LLM: the QA verdict is decided by code (a major issue fails even at score 100; a score below 70 fails; a model that says "pass" cannot override a missing citation), unreadable model reviews fall back to the automatic checks and say so, a bad first draft is rewritten with the reviewer's exact notes, the loop stops after 2 revisions (at most 3 drafts and 3 reviews) and the result is marked needs review, forged citations never reach the final text, the sources list is built by code from what was actually cited, sources from several research steps are merged without id clashes, sample research makes the draft "simulated" even with a real model, and the offline writer makes no model call. Deliberately breaking the verdict rule, the score threshold, the unknown-citation check, the revision limit, the forged-citation removal, the feedback to the writer, the simulated flag, the id remapping and the needs-review flag made tests fail. The QA-history SQL ran against PostgreSQL 16 (9 checks: reviews are written in the same transaction as the step finishing, a bad verdict, score or revision number is rejected by the table and rolls back the whole step, re-planning removes old reviews); the Day 10 step SQL was re-run (16 checks) to confirm nothing regressed. **Not tested here:** a real model writing or reviewing (no key in the authoring environment): the prompts and the JSON handling are tested only with a scripted fake model.
-- **Frontend**: 112 browser checks in real Chromium (Playwright) against a mock API that follows the backend's contract: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Live updates**: 27 backend tests drive the stream generator with a fake database, a fake clock and no network: message format, delivery order, no duplicates, a late-committed lower event id still delivered, the status/steps update sent only when it changes, one extra round after the task finishes so the last event is not lost, quiet-time keep-alive, the connection-length limit, a database error ending the stream cleanly without leaking details, client cancellation not being swallowed, and the per-user stream limit including a double release. Breaking each of those rules on purpose made tests fail. The stream SQL ran against PostgreSQL 16 (18 checks), including the real race that motivated it: two connections write events, the later id commits first, and a plain `id > last` poll would lose the other event; plus 200+ events inside the re-read window, which exposed an ordering bug that was fixed. 36 frontend tests cover the SSE parser (messages split at every possible byte, CRLF, comments), the reconnect logic (resume id, backoff, fall back to polling after repeated failures, a server error not counting as healthy, a stream that closes empty counting as a failure, stop), the graph layout (parallel columns, longest-path levels, cycles, unknown dependencies) and the timeline (overlap, running bars growing, skipped markers). Two real bugs were found by these tests and fixed: a stream that closed without sending anything was never counted as a failure, and the page grew wider than the phone screen when the graph was wide. **Not tested here:** the `/stream` route itself (FastAPI is not installed in the authoring environment, so the route, its auth dependency and the thread-pool database call have only been type-checked by reading), and a real browser against the real backend.
+- **Frontend**: 150 browser checks in real Chromium against a mock API (112 for the existing pages plus 38 for Day 13: stream opens and closes with the task, graph appears with the plan, parallel work shows within 2.5 s instead of waiting for the 3 s poll, timeline overlap, the final event is not lost, leaving the page closes the stream, the server cutting the connection and the client resuming with the last event id without duplicates, a failing stream showing Reconnecting and recovering, the polling fallback in a browser without streaming, phone layout). The mock API follows the backend's contract, and the original 112 cover: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
@@ -496,6 +504,24 @@ Code in `backend/app/agents/writer.py` and `backend/app/agents/qa.py`.
 
 ---
 
+## Live updates in detail
+
+Code: `backend/app/streaming/` (stream generator, limiter, SQL), the route in `backend/app/api/tasks.py`, and in the frontend `lib/sse.ts`, `lib/live.ts`, `lib/graph.ts`, `lib/timeline.ts`, `components/LivePanel.tsx`.
+
+**The stream.** `GET /api/v1/tasks/{id}/stream` (Bearer token like every call). The server checks that the task is yours (someone else's task is a 404, before any stream starts), then checks every second for new events and for a change in the task or step statuses. It sends three kinds of message: `task_event` (one activity line, with the event id as the SSE `id`), `progress` (the task status and every step status, only when something changed) and `end` (the task finished; the connection closes). It also sends a keep-alive comment when quiet, and `reconnect` after 5 minutes. After the task reaches a final status it does one more round before `end`, so an event written together with the final status is not lost.
+
+**Resume.** On reconnect the browser sends `Last-Event-ID` (or `?after=`) and the server continues from there. Delivery is at-least-once; the browser removes duplicates by event id.
+
+**The browser.** While a task can still change, the task page opens the stream. A `progress` message triggers a normal task fetch (one at a time; extra ones are merged into one more). If the connection drops it waits 1, 2, 4, 8, then 15 seconds between tries. After six failures in a row, or when the browser cannot stream, it switches to polling every 3 seconds. A badge next to the status shows the mode. Leaving the page, or the task finishing, closes the stream.
+
+**Agent graph.** Each plan step is a node (coloured by agent, status in words, not only colour). Columns are the longest dependency path, so steps in the same column can run together. Running nodes glow, the edge into a running step animates, finished nodes turn green, failed ones red, skipped ones are dashed. The caption says how many agents are working at once. Motion stops under "reduce motion".
+
+**Timeline.** One bar per step built from the step start and end events; running bars keep growing. When bars overlap the caption says they ran in parallel. A skipped step is a small marker.
+
+**Limits.** The stream reads the database every second per open task (cheap, indexed); Postgres LISTEN/NOTIFY would remove that and is a possible later step. Limits are counted per server process. The access token is checked when the stream opens, so a stream can outlive the token by up to 5 minutes. Events for a step are tied to it by `step_id`, which the events API now also returns.
+
+---
+
 ## Design decisions
 
 1. **API and worker are separate processes.** Agent runs take minutes; running them in a request would time out. The API only writes jobs; the worker executes them.
@@ -504,7 +530,7 @@ Code in `backend/app/agents/writer.py` and `backend/app/agents/qa.py`.
 4. **SQL-first migration.** The schema is reviewed as plain SQL and executed by Alembic, so what is reviewed is what runs.
 5. **Plain CSS and a small custom router instead of Tailwind/shadcn and react-router.** Fewer dependencies and a UI that can be exercised in a browser during authoring. The router is isolated in one file and can be swapped later.
 6. **Access token in memory, refresh token in an httpOnly cookie.** Script injection cannot read either; the Vite dev proxy keeps the cookie same-origin.
-7. **Polling now, SSE later.** The task page polls every 3 seconds (and stops once the task finishes). A server-sent-events stream replaces this on Day 13 because the data flows one way, server to browser.
+7. **SSE, with polling as the safety net.** Data flows one way, server to browser, so server-sent events fit better than WebSockets (plain HTTP, simple, reconnects with a known resume point). The task page uses the live stream while the task can still change and falls back to the old 3-second polling if streaming fails repeatedly or the browser cannot do it. See [Live updates in detail](#live-updates-in-detail).
 8. **Honest placeholders.** The "Demo result" is labelled as simulated, and the New task page says the agents are not connected yet. Planned steps show "Waiting" while the task runs and "Not run" once it has finished, never a made-up "done".
 9. **The model suggests, the code decides.** The Manager's plan is validated in code (known agents, no cycles, at most 8 steps). QA and the Manager are not plannable steps: QA will run automatically on every result.
 10. **Plan and steps are saved in one transaction, fenced.** A worker that lost its task (cancelled, or taken over) cannot write a plan; a retry replaces the old steps instead of adding duplicates.
@@ -513,6 +539,10 @@ Code in `backend/app/agents/writer.py` and `backend/app/agents/qa.py`.
 13. **The model summarises, the code checks the citations.** "Every claim is supported by a source" is enforced by code, not by asking nicely.
 14. **QA decides in code; the model only scores.** The AI reviewer returns a score and issues; code decides pass or fail (no major issue and score of at least 70) and always runs its own checks too (placeholder text, missing or forged citations, too short). A model that says "looks great" cannot approve a draft with a forged citation.
 15. **The revision loop is inside one step and bounded.** Only the step that failed QA is rewritten, at most twice, so cost has a hard ceiling (at most 6 model calls per content step). When the limit is reached the draft is delivered but marked "needs review" and the task result says so.
+16. **The stream only says "something changed"; the truth is fetched.** Events go to the page as they happen, but a status or step change just triggers a normal `GET /tasks/{id}`. The page therefore never builds its own copy of the state from fragments, so a missed or duplicated message cannot leave it wrong, and one code path (the same API as before) produces what you see.
+17. **Delivery is at-least-once, and the database is read with an overlap.** Two parallel steps write events from different connections, and a database id is handed out before the commit, so event 11 can become visible after event 12. Reading only `id > last` would lose it for ever. The stream therefore re-reads the last 10 seconds too and removes duplicates by id (new rows are ordered first so a burst cannot starve them). This was verified on a real database with the actual race. The price is a duplicate now and then, which the browser removes the same way.
+18. **The browser reads the stream with `fetch`, not `EventSource`.** `EventSource` cannot send an `Authorization` header, and putting the token in the URL would leak it into logs. `fetch` can send the normal Bearer header and refresh an expired token the way every other call does; a small parser handles the stream format.
+19. **A live connection is a resource, so it is limited.** Each stream holds a connection and a polling loop: at most 5 per user, at most 5 minutes each (the browser reconnects and resumes), a keep-alive every 15 seconds, and the database connection is returned to the pool between polls instead of being held. The count is per server process.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -534,8 +564,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 10 | Graph: shared state, parallel execution | Done |
 | 11 | Research agent: search, fetch, sources | Done |
 | 12 | Writer and QA: revision loop | Done |
-| 13 | Live UI: SSE, agent graph, timeline | Next |
-| 14 | Data Analyst: upload, analysis, charts | Planned |
+| 13 | Live UI: SSE, agent graph, timeline | Done |
+| 14 | Data Analyst: upload, analysis, charts | Next |
 | 15 | SEO and Developer agents | Planned |
 | 16 | Reliability: budget, retry from step, resume | Planned |
 | 17 | Approvals and n8n | Planned |
@@ -569,6 +599,8 @@ Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DE
 | `python -m app.llm` says NOT CONFIGURED | Follow the message: a real provider needs `AIW_LLM_MODEL`, a key and an `AIW_LLM_PRICES` entry for that model |
 | Task fails with "reached its budget limit" | The task spent its budget (New task page, default $0.50). Create a new one with a higher budget |
 | Overview says database "Not responding" | `docker compose up -d db`, then `alembic upgrade head` |
+| Task page says "Updating every few seconds" instead of Live | Streaming failed six times in a row (or the browser cannot stream). Usual cause: a proxy buffering the response. Behind nginx add `proxy_buffering off;` (the server also sends `X-Accel-Buffering: no`). The page still works by polling |
+| Live stream returns 429 | One user already has 5 streams open (several tabs). Close some or raise `AIW_MAX_STREAMS_PER_USER` |
 | Tasks stay "Queued" | The worker is not running. Start `python -m app.worker` |
 | Task shows Planning/Running for over a minute with no activity | The worker that held it stopped; after the lease (60 s) another worker takes it over, or it fails after the last attempt |
 | Backend refuses to start in production | `AIW_JWT_SECRET` is missing, still the default, or shorter than 32 characters |

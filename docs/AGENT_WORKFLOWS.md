@@ -87,7 +87,9 @@ Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.
 | budget_used, budget_limit | Cost control |
 | errors, approvals | Masail aur ijazat |
 
-- Agent ko sirf apni instruction aur dependency wale outputs milte hain (kam tokens, kam confusion). **Day 12 mein bana (Content writer + QA):** dependency outputs (research) -> draft (Markdown, `[S1]` citations) -> QA (code checks + AI review, faisla code ka) -> fail par QA ke notes ke saath dobara likhna (max 2) -> limit ke baad `needs_review`. QA plan ka step nahi, content step ke andar chalta hai. `qa_reviews` table mein history, `revision_count` output ke `revisions` mein.
+- Agent ko sirf apni instruction aur dependency wale outputs milte hain (kam tokens, kam confusion). **Day 13 mein bana (Live view):** worker apne events (`step_started`, `step_completed`, `step_failed`, `step_skipped`) `step_id` ke saath likhta hai; `/stream` unhein browser tak pohunchati hai; agent graph plan ke `depends_on` se banta hai (column = sab se lambe raaste ki gehrai, isliye ek column ke steps parallel chal sakte hain) aur timeline step events ke waqt se. Koi nayi agent logic nahi, sirf dekhne ka tareeqa.
+
+**Day 12 mein bana (Content writer + QA):** dependency outputs (research) -> draft (Markdown, `[S1]` citations) -> QA (code checks + AI review, faisla code ka) -> fail par QA ke notes ke saath dobara likhna (max 2) -> limit ke baad `needs_review`. QA plan ka step nahi, content step ke andar chalta hai. `qa_reviews` table mein history, `revision_count` output ke `revisions` mein.
 
 **Day 11 mein bana (Research agent):** instruction -> 1-3 queries -> search -> S1..Sn sources -> JSON summary (summary, findings[claim, sources], gaps) -> code check (har finding ka maujood source lazmi). Output `task_steps.output` mein; downstream steps (Writer) ko `inputs["s1"]` mein milta hai. Fake providers par `simulated: true`.
 

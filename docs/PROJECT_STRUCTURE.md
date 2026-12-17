@@ -32,6 +32,8 @@ ai-workforce/
 
 Day 3 mein jo files add hui: `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial.py`, `backend/alembic/sql/0001_initial_up.sql` / `_down.sql`, `app/db/sqlfile.py`, `tests/schema_checks.sql`, `tests/test_sqlfile.py`, `tests/test_schema_parity.py`.
 
+Day 13 mein add/badli: `app/streaming/{__init__,sse,limiter,sql,store}.py`, `app/api/tasks.py` (`/stream` route), `app/schemas/task.py` (`EventOut.step_id`), `app/core/config.py` (0.13.0, stream settings), `tests/test_streaming.py`; frontend: `src/api/{stream,client,tasks}.ts`, `src/lib/{sse,live,graph,timeline}.ts`, `src/components/LivePanel.tsx`, `src/pages/TaskDetailPage.tsx`, `src/styles.css`, `tests/{sse,live,graph}.test.ts`, `package.json`.
+
 Day 12 mein add/badli: `app/agents/{writer,qa}.py`, `app/graph/{qa_rows,sql,store,state,executor}.py`, `app/manager/handler.py` (runner_factory(claim, plan), needs_review), `app/worker/__main__.py`, `app/core/config.py` (0.12.0), `tests/{test_writer_qa,test_manager_handler}.py`; frontend: `src/lib/content.ts`, `src/components/PlanPanel.tsx`, `src/styles.css`, `tests/content.test.ts`, `package.json`.
 
 Day 11 mein add/badli: `app/search/{__init__,models,errors,http,providers}.py`, `app/agents/{__init__,research,router}.py`, `app/graph/{state,executor}.py` (simulated count), `app/manager/handler.py` (runner_factory, mila-jula result), `app/schemas/task.py` (StepOut output/error), `app/worker/__main__.py`, `app/core/config.py` (0.11.0, search settings), `.env.example`, `tests/{test_search,test_research_agent,test_manager_handler,test_task_schemas}.py`; frontend: `src/lib/research.ts`, `src/api/tasks.ts`, `src/components/PlanPanel.tsx`, `src/styles.css`, `tests/research.test.ts`, `package.json`.

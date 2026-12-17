@@ -17,7 +17,8 @@ Base: `/api/v1`. Auth: `Authorization: Bearer <access_token>`. Status: **planned
 | POST | /tasks/{id}/plan/approve | Plan preview approve |
 | POST | /tasks/{id}/cancel | Rokna |
 | POST | /tasks/{id}/retry | Failed step se dobara |
-| GET | /tasks/{id}/events | SSE live stream |
+| GET | /tasks/{id}/events | Activity log (JSON, `?after=`) |
+| GET | /tasks/{id}/stream | SSE live stream (Day 13) |
 | GET | /tasks/{id}/logs | Execution logs |
 | POST | /files | Upload |
 | GET | /approvals | Pending approvals |
@@ -40,7 +41,7 @@ POST /api/v1/tasks
 
 Error format: `{ "error": { "code": "TASK_NOT_FOUND", "message": "...", "request_id": "..." } }`
 
-SSE events authenticated fetch-stream se parhe jayenge; token URL mein nahi jayega.
+SSE stream authenticated `fetch` se parhi jati hai (browser ka EventSource header nahi bhej sakta); token URL mein kabhi nahi jata.
 
 ## Auth: implementation details (Day 4)
 
@@ -87,7 +88,8 @@ Sab endpoints ko `Authorization: Bearer <access>` chahiye. Har query user_id se 
 | TOO_MANY_ACTIVE_TASKS | 429 | active tasks `AIW_MAX_ACTIVE_TASKS_PER_USER` (default 10) tak pahunch gaye |
 
 | GET /tasks/{id} (Day 8) | | Ab `usage: {calls, input_tokens, output_tokens, cost_usd}` bhi (sirf is task ki AI calls; calls na hon to sab 0). `result` mein demo task ke liye `summary` (AI ne request ek jumle mein dohrayi) aur `llm {provider, model, tokens, cost_usd}` aa sakte hain |
-| GET /tasks/{id}/events | `?after=<last event id>` (optional) | 200 `{items:[{id, type, message, created_at}]}`, purana pehle (max 200). Doosre ka task 404. Frontend abhi isay har 3 second poll karta hai; live SSE stream Day 13 mein |
+| GET /tasks/{id}/events | `?after=<last event id>` (optional) | 200 `{items:[{id, type, message, created_at}]}`, purana pehle (max 200). Doosre ka task 404. Ab har event mein `step_id` bhi (step ka event ho to, warna null). Frontend isay sirf fallback (polling) aur reconnect ke baad catch-up ke liye use karta hai |
+| GET /tasks/{id}/stream (Day 13) | `?after=<event id>` ya header `Last-Event-ID` | `200 text/event-stream`. Messages: `task_event` (SSE `id` = event id; data `{id, type, message, created_at, step_id}`), `progress` (`{status, steps:[{id, status}]}`, sirf badalne par), `end` (`{status}`; task khatam ya `missing`), `reconnect` (5 minute baad, client Last-Event-ID se dobara jore), `error` (`{code:"STREAM_ERROR"}`), `: ping` keep-alive, aur shuru mein `retry: 3000`. Delivery at-least-once: client event `id` se duplicate hataye. Doosre ka task 404 (stream shuru hone se pehle). Ek user ki 5 se zyada streams par 429 `TOO_MANY_STREAMS`. Settings: `AIW_STREAM_*`, `AIW_MAX_STREAMS_PER_USER` |
 
 Event types: `task_created`, `task_claimed`, `task_started`, `task_progress`, `plan_created`, `step_started`, `step_completed`, `step_failed`, `step_skipped`, `task_completed`, `task_retry_scheduled`, `task_failed`, `task_cancelled`. `payload` API se bahar nahi jata (internal).
 

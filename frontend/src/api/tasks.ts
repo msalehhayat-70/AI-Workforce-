@@ -44,6 +44,7 @@ export interface TaskEvent {
   type: string;
   message: string;
   created_at: string;
+  step_id?: string | null;
 }
 
 export interface TaskList {

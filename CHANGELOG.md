@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.13.0] - 2026-12-12
+### Added (backend)
+- **Live stream** `GET /tasks/{id}/stream` (Server-Sent Events): `task_event` (id = event id), `progress` (task + step statuses, sirf badalne par), `end`, `reconnect`, keep-alive comment. Auth wahi Bearer header; doosre ka task stream shuru hone se pehle 404; `Last-Event-ID` ya `?after=` se resume
+- `app/streaming/sse.py`: pure async generator (nakli database/clock ke saath test hota hai). At-least-once delivery, `sent` set se duplicate band, task khatam hone ke baad ek round aur taake aakhri event gum na ho, `max_seconds` par `reconnect`, DB error par saaf `error` event (andar ki tafseel bahar nahi), client cancel ko nigalta nahi
+- `app/streaming/sql.py`: events ka **overlap window** (`id > :after OR created_at > now() - 10s`). Wajah: do parallel steps alag connections se likhte hain, id commit se pehle milti hai, is liye id 11 id 12 ke baad commit ho sakti hai aur `id > last` use hamesha ke liye kho deta. `ORDER BY (id > :after) DESC, id`: 10s mein 200+ events hon to nayi rows purani window rows se dab na jayen (asal Postgres par ye bug mila aur theek hua)
+- `app/streaming/limiter.py`: ek user ki zyada se zyada 5 streams; `Lease.release()` idempotent (generator ka `finally` aur response ka background task dono release karte hain)
+- Route: ownership check ke baad `db.close()` (5 minute ki stream ke liye connection pool mein wapas), 429 `TOO_MANY_STREAMS`, headers `Cache-Control: no-cache, no-transform` aur `X-Accel-Buffering: no`
+- Events API aur stream ab `step_id` bhi dete hain (timeline ke liye)
+- Settings: `AIW_STREAM_POLL_SECONDS`, `AIW_STREAM_HEARTBEAT_SECONDS`, `AIW_STREAM_MAX_SECONDS`, `AIW_MAX_STREAMS_PER_USER`; version 0.13.0
+- Tests: `test_streaming.py` (27)
+
+### Added (frontend)
+- Task page ab live: stream sirf "kuch badla" batati hai, asal haal hamesha `GET /tasks/{id}` se (isliye missed/duplicate message state kharab nahi karta)
+- `lib/sse.ts` (parser: chunk kahin se bhi toote, CRLF, comments), `lib/live.ts` (reconnect: backoff 1/2/4/8/15s, `Last-Event-ID`, 6 lagatar nakami ya purane browser par polling fallback, server `error` ya khali band stream nakami gini jati hai), `api/stream.ts` + `apiStream` (EventSource header nahi bhej sakta, token URL mein nahi jana chahiye, is liye fetch)
+- **Agent graph** (`lib/graph.ts`, `components/LivePanel.tsx`): plan ka DAG SVG mein, column = sab se lambe raaste ki gehrai, running node glow, active edge animate, done/failed/skipped halat, "N agents are working at the same time"; reduced-motion ka khayal
+- **Timeline** (`lib/timeline.ts`): har step ki bar, chalta hua step barhta rehta hai, overlap par "ran in parallel", skipped marker
+- Badge: Live / Reconnecting… / Updating every few seconds
+- CSS fix: `.page` grid column `minmax(0, 1fr)` (chauda graph mobile par poora page phaila deta tha)
+- Tests: 36 naye (sse 9, live 12, graph + timeline 15), total 77
+
+### Test status
+- Yahan chala aur pass: 243 Python tests (streaming 27), 77 frontend unit tests, 150 browser checks (112 purane + 38 naye, mock API ke saath), asal Postgres 16 par stream SQL ke 18 checks (late commit wali race, window, ordering, step_id), Day 10 SQL (16) aur QA SQL (9) dobara pass. `tsc --strict` live modules par saaf
+- Mutation checks: backend ke 11 aur frontend ke 12 mutants, har dafa tests fail hue (kuch mutants infinite loop bana kar hang hue: wo bhi pakre gaye). Do asal bugs mile aur theek hue: SQL ordering (naye events purane window events ke neeche dab jate the) aur khali band stream kabhi nakami nahi ginti thi
+- **Yahan test NAHI hua:** `/stream` route khud (FastAPI install nahi), asli browser + asli backend, aur proxy ke peeche (nginx buffering). `npm run build`
+- **Aap ke PC par baqi:** `pytest`, `npm install && npm test && npm run build`, phir uvicorn + `python -m app.worker` + `npm run dev` chala kar task banayein: status, activity, graph aur timeline bina refresh ke badalne chahiye (Live badge). Dev tools mein `/stream` request EventStream ki tarah khuli dikhni chahiye
+
 ## [0.12.0] - 2026-12-11
 ### Added (backend)
 - **Content writer** (`app/agents/writer.py`): upstream research findings se Markdown draft, citations `[S1]`; research outputs ek source-id space mein merge (URL se de-duplicate, ids ka takrao nahi); "Sources" list code banata hai (sirf cite kiye hue sources); anjaan citations final text se hata di jati hain

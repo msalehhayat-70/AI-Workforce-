@@ -102,6 +102,24 @@ export function refreshSession(): Promise<TokenResponse | null> {
   return refreshInFlight;
 }
 
+/**
+ * Live stream ke liye: seedhi `Response` (JSON nahi). Auth wahi Bearer header; 401 par ek dafa refresh phir dobara.
+ * Browser ka EventSource header nahi bhej sakta, is liye stream fetch se parhi jati hai.
+ */
+export async function apiStream(path: string, init: RequestInit = {}): Promise<Response> {
+  let res = await send(path, init);
+  if (res.status === 401) {
+    const session = await refreshSession();
+    if (session === null) {
+      onSessionExpired?.();
+      throw await toApiError(res);
+    }
+    res = await send(path, init);
+  }
+  if (!res.ok) throw await toApiError(res);
+  return res;
+}
+
 export interface FetchOptions {
   /** false: 401 par refresh na karo (login/register/health ke liye). */
   refresh?: boolean;
