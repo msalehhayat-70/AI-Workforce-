@@ -19,6 +19,8 @@ Base: `/api/v1`. Auth: `Authorization: Bearer <access_token>`. Status: **planned
 | POST | /tasks/{id}/retry | Failed step se dobara |
 | GET | /tasks/{id}/events | Activity log (JSON, `?after=`) |
 | GET | /tasks/{id}/stream | SSE live stream (Day 13) |
+| POST | /files | CSV upload (Day 14), JSON `{filename, content}` |
+| DELETE | /files/{id} | Na-istemal upload hatana (Day 14) |
 | GET | /tasks/{id}/logs | Execution logs |
 | POST | /files | Upload |
 | GET | /approvals | Pending approvals |
@@ -76,7 +78,7 @@ Sab endpoints ko `Authorization: Bearer <access>` chahiye. Har query user_id se 
 
 | Endpoint | Request | Response |
 |---|---|---|
-| POST /tasks | `{request (10-5000), title? (<=120, warna request se banta hai), budget_usd? (>0, <=20, default 0.50)}` | 202 Task `{id, title, request, status:"queued", budget_usd, created_at, completed_at}` + `task_created` event |
+| POST /tasks | `{request (10-5000), file_id? (Day 14: apni, kisi task se na juri upload; 404 `FILE_NOT_FOUND`, 409 `FILE_IN_USE`), title? (<=120, warna request se banta hai), budget_usd? (>0, <=20, default 0.50)}` | 202 Task `{id, title, request, status:"queued", budget_usd, created_at, completed_at}` + `task_created` event |
 | GET /tasks | `?status=&q=&page=1&page_size=20` (page_size 1-50, q <=100 chars, title ya request mein case-insensitive search; `%` `_` literal) | 200 `{items, total, page, page_size}`, naya pehle |
 | GET /tasks/{id} | | 200 Task + `plan`, `result`, `steps[]` (abhi khali) |
 | POST /tasks/{id}/cancel | | 200 Task (status `cancelled`) + `task_cancelled` event |
@@ -104,3 +106,12 @@ Worker (`python -m app.worker`) task ko `queued -> planning -> running -> comple
 | GET /tasks/{id} (Day 10) | | `steps[].status` ab `pending -> running -> completed/failed` ya `skipped` tak chalta hai. Demo task ka result: `{demo, steps, plan_source, simulated_steps, max_parallel_steps, message}`; steps simulated hain (koi asli agent nahi), is liye UI "Simulated" dikhata hai. Koi step fail ho to task `failed`, result mein `error` (jaise "1 step failed and 1 could not run.") |
 
 Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/reports`) ooper table mein planned hain, abhi nahi bane.
+
+### Files (Day 14)
+
+| Call | Body | Response |
+|---|---|---|
+| POST /files | `{filename (<=200, .csv), content (CSV text, <=2 MB)}` | `201 {id, filename, size_bytes, rows, columns:[{name, type: number/date/text}]}`. Errors: 415 `FILE_TYPE_NOT_ALLOWED`, 413 `FILE_TOO_LARGE`, 422 `FILE_INVALID` (saaf wajah, file ka content error mein nahi), 429 `TOO_MANY_FILES` |
+| DELETE /files/{id} | | `204`; doosre ki file 404; task se juri file 409 `FILE_IN_USE` |
+
+`GET /tasks/{id}` ab `file: {id, filename, size_bytes} | null` deta hai; step `output` mein data analyst ka natija (dataset, columns, facts, insights, charts, notes).

@@ -20,7 +20,7 @@ flowchart TD
     I -->|Pass| L[Manager: final result]
     L --> M[PDF/DOCX report]
     M --> N{Bahar bhejna hai?}
-    N -->|Haan| O[Human approval] --> P[n8n / email]
+    N -->|Haan| O[Human approval] --> P[Delivery: email / signed webhook]
     N -->|Nahi| Q[Completed]
     P --> Q
 ```
@@ -96,3 +96,5 @@ Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.
 **Day 10 mein bana:** `SharedState` (lock ke andar, `outputs[step_id]`), `inputs_for(step)` sirf dependencies deta hai, aur executor ready steps ko parallel chalata hai. `qa_feedback`, `revision_count`, `artifacts`, `approvals` abhi nahi bane (Day 12, 17).
 - Parallel steps apne `step_id` ki key mein likhte hain, is liye ek dusre ko overwrite nahi karte.
 - **Short-term memory:** LangGraph checkpoint. **Long-term memory:** `memories` table (user preferences, pichle task ka summary). User isay dekh aur delete kar sakega.
+
+**Data Analyst (Day 14):** user ki CSV profile hoti hai (code mein, Decimal), facts F1..Fn aur charts banti hain; model sirf sentences likhta hai aur har number cited fact mein hona lazmi hai, warna sentence girta hai. Model ko raw rows kabhi nahi milti. File na ho to step simulated rehta hai.

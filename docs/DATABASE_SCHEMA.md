@@ -49,7 +49,7 @@ Har table mein `id uuid` primary key aur `created_at timestamptz` hoga (`events.
 | qa_reviews | (Day 12 se bharti hai: content step ke har review ki ek row, usi transaction mein jis mein step `completed` hota hai; `revision_no` 0 = pehla draft; ghalat verdict/score/revision CHECK se reject, aur app pehle hi aisi rows chhod deta hai; step delete (re-plan) par CASCADE) | step_id FK, verdict, score, issues jsonb, revision_no |
 | approvals | task_id FK, action_type, payload jsonb, status, decided_by FK users, decided_at |
 | reports | task_id FK, format, path, version |
-| files | user_id FK, task_id FK null, filename, mime, size_bytes, path |
+| files | user_id FK, task_id FK null, filename, mime, size_bytes, path (Day 14: use hota hai. `path` sirf server ka `{uuid}.csv`, `task_id` atomic UPDATE se judta hai; task ya user delete par row cascade se jati hai, disk ki file app code hatata hai) |
 | memories | user_id FK, kind, content, source_task_id FK tasks null |
 
 Constraints aur indexes:

@@ -20,7 +20,7 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 | 14 | Data Analyst | Upload, analysis, charts | Known CSV par sahi numbers |
 | 15 | SEO + Developer | Do agents | Fixture page ke issues pakre; syntax check |
 | 16 | Reliability | Budget, retry-from-step, resume | Worker band karke resume |
-| 17 | Approvals + n8n | Inbox, webhook | Approval ke baghair kuch na jaye |
+| 17 | Approvals + Delivery (code mein) | Inbox, email (SMTP), signed webhook | Approval ke baghair kuch na jaye |
 | 18 | Reports | PDF, DOCX | Dono files khulen, content sahi |
 | 19 | Dashboard polish | Overview, usage, memory, templates | Mobile aur desktop check |
 | 20 | Hardening | Security tests, rate limit | Security checklist pass |
@@ -43,6 +43,7 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 | 11 | Research agent (search, sources, citation check) likha. Asli Tavily call yahan chala nahi (network/key nahi); baqi sab nakli search/LLM ke saath: 193 Python tests (mutation checks), 35 frontend tests, 103 browser checks pass. Direct URL fetch jaan boojh kar nahi banaya (SSRF). `pytest` poora, `npm run build`, asli Tavily + LLM par ek task local par baqi |
 | 12 | Content writer + QA + revision loop likha. 216 Python tests (nakli model, mutation checks), asal Postgres par QA-history SQL ke 9 checks, 41 frontend tests, 112 browser checks yahan pass. Asli model ka likhna/review karna aur asli Tavily abhi live nahi chale (key nahi). `pytest` poora, `npm run build`, asli keys ke saath ek task local par baqi |
 | 13 | Live UI: SSE stream (`GET /tasks/{id}/stream`), agent graph, timeline, reconnect/resume, polling fallback. 243 Python tests, 77 frontend tests, 150 browser checks (mock API), asal Postgres par stream SQL ke 18 checks (late-commit race ka saboot) yahan pass; 2 asal bugs mile aur theek hue. `/stream` route khud (FastAPI install nahi), asli browser + backend, proxy ke peeche aur `npm run build` local par baqi |
+| 14 | Data Analyst: CSV upload (`POST /files`), analysis (Decimal, facts, charts), writer ko dataset source, SVG charts + analysis panel. 389 Python tests, 98 frontend unit tests, 214 browser checks, asal Postgres par attach SQL 11/11. `test_files_api.py` aur `/files` routes yahan chale nahi (FastAPI nahi). **n8n hata diya**: Day 17 mein delivery code mein (email + signed webhook). |
 
 ## Har phase ke end par report
 

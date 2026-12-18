@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.14.0] - 2026-12-16
+### Added (backend)
+- **Data Analyst**: `app/data/` (`table.py` safe CSV parser: BOM, delimiter detection, row/column/cell limits, ragged rows counted; `profile.py` Decimal stats; `insights.py` facts F1..Fn and up to 5 charts; `disk.py` safe names and reads; `sql.py`, `store.py`), `app/agents/analyst.py` (numbers from code, model only phrases them, every number checked against cited facts, retry then rules fallback with a note, `simulated: false`).
+- **Uploads**: `POST /files` (JSON, `.csv`, 2 MB, parsed at upload), `DELETE /files/{id}` (409 if attached), `TaskCreate.file_id`, `TaskDetail.file`. Server-generated `{uuid}.csv`, atomic attach in the create transaction, per-user cap of 5 unused files. No migration (the `files` table already existed).
+- Manager knows about the file: rules planner forces an analyst step, LLM planner is told and repaired if it ignores the file. Worker uses the real analyst only when a file is attached.
+- Writer: the dataset is a citable source "Dataset: file.csv".
+- Settings: `AIW_UPLOAD_DIR`, `AIW_MAX_UPLOAD_BYTES`, `AIW_MAX_UNATTACHED_FILES`; version 0.14.0. `StepOut` now carries `output` and `error`.
+- Tests: `test_data_analysis` (66), `test_analyst_agent` (22), `test_file_attach` (28), `test_files_api` (11, needs FastAPI and Postgres).
+
+### Added (frontend)
+- CSV picker on New task (browser pre-check, upload, chip with rows/columns/size, replace, remove, cleanup when you leave without creating a task).
+- Analysis panel on the task page: summary, key findings with fact chips, charts, column table, "The numbers behind this".
+- Hand-written SVG charts (bar, histogram, line): one series, no legend, hover and keyboard tooltips, "View as table", light and dark colours checked with the dataviz validator, laid out at real width so text stays readable on phones.
+- `lib/chart.ts`, `lib/analysis.ts`, `api/files.ts`, `components/Chart.tsx`. 21 new unit tests (98 total).
+
+### Changed
+- **n8n removed from the plan.** Day 17 now builds delivery in code (SMTP email and an HMAC-signed webhook) instead of an external automation tool. Docs updated; no code ever used n8n.
+- New task notice no longer says agents are "not connected".
+
+### Tested here
+- 389 Python tests pass (everything that does not need FastAPI/SQLAlchemy), 98 frontend unit tests, 214 browser checks (112 + 38 + 64, mock API). Mutation checks on the parser, profile, insights, analyst, planner, handler and file safety. Real Postgres 16: attach SQL 11/11 (race: exactly one task wins), cascade deletes.
+- **Not run here**: `test_files_api.py`, the `/files` routes, `FileService`, `DbFileStore` (no FastAPI/SQLAlchemy in the sandbox), a real model, `npm run build`.
+- Bugs found and fixed on the way: x labels colliding at the end of a line chart, negative bar labels over category names, charts unreadable on phones, tables widening the page on phones.
+
 ## [0.13.0] - 2026-12-12
 ### Added (backend)
 - **Live stream** `GET /tasks/{id}/stream` (Server-Sent Events): `task_event` (id = event id), `progress` (task + step statuses, sirf badalne par), `end`, `reconnect`, keep-alive comment. Auth wahi Bearer header; doosre ka task stream shuru hone se pehle 404; `Last-Event-ID` ya `?after=` se resume

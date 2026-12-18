@@ -22,7 +22,7 @@ ai-workforce/
 │   └── requirements.txt
 ├── frontend/
 │   └── src/             main.tsx, App.tsx, api/, pages/, components/, hooks/, types/
-├── n8n/                 workflows (JSON)
+├── (delivery code Day 17: backend/app/delivery/ email + signed webhook; koi n8n nahi)
 ├── docs/                project documents
 ├── docker-compose.yml        (Day 3: abhi sirf Postgres)
 ├── .env.example
@@ -33,6 +33,7 @@ ai-workforce/
 Day 3 mein jo files add hui: `backend/alembic.ini`, `backend/alembic/env.py`, `backend/alembic/versions/0001_initial.py`, `backend/alembic/sql/0001_initial_up.sql` / `_down.sql`, `app/db/sqlfile.py`, `tests/schema_checks.sql`, `tests/test_sqlfile.py`, `tests/test_schema_parity.py`.
 
 Day 13 mein add/badli: `app/streaming/{__init__,sse,limiter,sql,store}.py`, `app/api/tasks.py` (`/stream` route), `app/schemas/task.py` (`EventOut.step_id`), `app/core/config.py` (0.13.0, stream settings), `tests/test_streaming.py`; frontend: `src/api/{stream,client,tasks}.ts`, `src/lib/{sse,live,graph,timeline}.ts`, `src/components/LivePanel.tsx`, `src/pages/TaskDetailPage.tsx`, `src/styles.css`, `tests/{sse,live,graph}.test.ts`, `package.json`.
+Day 14 mein add/badli: `app/data/{__init__,errors,table,profile,insights,disk,sql,store}.py`, `app/agents/{analyst,writer}.py`, `app/services/file_service.py`, `app/api/files.py`, `app/manager/{rules,planner,handler}.py`, `app/worker/__main__.py`, `app/schemas/task.py`, `app/core/config.py`. Frontend: `lib/{chart,analysis}.ts`, `api/files.ts`, `components/{Chart,PlanPanel}.tsx`, `pages/{NewTaskPage,TaskDetailPage}.tsx`.
 
 Day 12 mein add/badli: `app/agents/{writer,qa}.py`, `app/graph/{qa_rows,sql,store,state,executor}.py`, `app/manager/handler.py` (runner_factory(claim, plan), needs_review), `app/worker/__main__.py`, `app/core/config.py` (0.12.0), `tests/{test_writer_qa,test_manager_handler}.py`; frontend: `src/lib/content.ts`, `src/components/PlanPanel.tsx`, `src/styles.css`, `tests/content.test.ts`, `package.json`.
 
