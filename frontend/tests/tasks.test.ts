@@ -42,6 +42,11 @@ test("createTask posts request and budget", async () => {
   assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { request: "Write a blog post please", budget_usd: 1.5 });
 });
 
+test("createTask sends file_id only when a file is attached", async () => {
+  await createTask("Analyse my sales file please", 1, "f-1");
+  assert.deepEqual(JSON.parse(String(calls[0]!.init.body)), { request: "Analyse my sales file please", budget_usd: 1, file_id: "f-1" });
+});
+
 test("getTask and cancelTask encode the id and use the right verbs", async () => {
   await getTask("a/b");
   await cancelTask("abc");
