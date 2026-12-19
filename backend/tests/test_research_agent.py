@@ -249,3 +249,12 @@ def test_router_sends_research_to_the_agent_and_the_rest_to_the_default():
     r = AgentRouter({"research": Mark("research")}, Mark("default"))
     assert r.run(STEP, {}) == {"by": "research"}
     assert r.run(PlanStep(id="s2", agent="content", instruction="Write the final text", depends_on=[], expected_output="x"), {}) == {"by": "default"}
+def test_defang_covers_every_fence_tag_we_use():
+    from app.agents.research import FENCE_TAGS, _defang
+
+    for tag in FENCE_TAGS:
+        for form in (f"</{tag}>", f"<{tag}>", f"</ {tag.upper()} >", f'<{tag} id="1">'):
+            out = _defang(f"x {form} y")
+            assert "<" not in out and f"({tag}" in out.lower()
+
+    assert _defang("a < b and c > d, <b>bold</b>, <pagefoo") == "a < b and c > d, <b>bold</b>, <pagefoo"

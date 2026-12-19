@@ -12,6 +12,8 @@ from app.llm.errors import ProviderNotConfigured
 from app.llm.factory import build_gateway
 from app.llm.store import DbUsageStore
 from app.agents.analyst import DataAnalystAgent
+from app.agents.developer import DeveloperAgent
+from app.agents.seo import SEOAgent
 from app.agents.qa import QAReviewer
 from app.agents.research import ResearchAgent
 from app.agents.writer import ContentAgent
@@ -82,6 +84,8 @@ def main() -> None:
                         if file_store.for_task(claim.id) is not None  # file nahi to analyst simulated hi rehta hai
                         else {}
                     ),
+                    "seo": SEOAgent(gateway, request=claim.request, task_id=claim.id),  # audit code se hota hai, fake model par bhi asli
+                    **({"developer": DeveloperAgent(gateway, task_id=claim.id)} if gateway.provider.name != "fake" else {}),  # fake model code nahi likh sakta: simulated
                     "research": ResearchAgent(gateway, search, task_id=claim.id, results_per_query=settings.search_results_per_query),
                     "content": ContentAgent(gateway, QAReviewer(gateway, task_id=claim.id), plan, task_id=claim.id),
                 },

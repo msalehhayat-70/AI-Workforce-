@@ -49,9 +49,14 @@ def _normalize_url(url: str) -> str:
     return re.sub(r"/+$", "", url.split("#", 1)[0].strip().lower())
 
 
+# Prompt mein jitne bhi data-delimiter tags hum khud lagate hain, unke naam. Bahar ka text inhe likh kar fence se nikal nahi sakta.
+FENCE_TAGS = ("source", "page", "context", "task", "facts", "findings", "draft", "notes")
+_FENCE_RE = re.compile(r"</?\s*(" + "|".join(FENCE_TAGS) + r")\b", re.IGNORECASE)
+
+
 def _defang(text: str) -> str:
-    """Source ke andar `</source>` likh kar tag se bahar nikalne ki koshish nakam: tags ko neutral kar dete hain."""
-    return re.sub(r"</?\s*source", "(source", text, flags=re.IGNORECASE)
+    """Data ke andar `</source>`, `</page>` jaisa tag likh kar fence se bahar nikalne ki koshish nakam: in tags ko neutral kar dete hain."""
+    return _FENCE_RE.sub(lambda m: "(" + m.group(1).lower(), text)
 
 
 def _json_object(text: str) -> dict[str, Any]:

@@ -1,9 +1,11 @@
-import { useId } from "react";
+import { useId, useState } from "react";
 
 import type { TaskDetail, TaskStep } from "../api/tasks";
 import { columnSummary, narrativeLabel, parseAnalysis, type AnalysisView } from "../lib/analysis";
 import { Chart } from "./Chart";
 import { inlineParts, parseContent, toBlocks, type ContentView } from "../lib/content";
+import { lineLabel, parseDeveloper, toolLabel, statusLabel, summaryLine, type DevFile, type DevView } from "../lib/developer";
+import { groupIssues, lengthNote, parseSeo, scoreBand, scoreLabel, severityLabel, type SeoView } from "../lib/seo";
 import { parseResearch, safeUrl, type ResearchView } from "../lib/research";
 import { agentColorVar, agentLabel, dependsLabel, orderSteps, parsePlan, sourceLabel, stepStatusLabel } from "../lib/plan";
 
@@ -58,6 +60,8 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
               const research = s.agent === "research" ? parseResearch(s.output) : null;
               const content = s.agent === "content" ? parseContent(s.output) : null;
               const analysis = s.agent === "data_analyst" ? parseAnalysis(s.output) : null;
+              const seo = s.agent === "seo" ? parseSeo(s.output) : null;
+              const dev = s.agent === "developer" ? parseDeveloper(s.output) : null;
               return (
                 <li key={s.id} className="plan-step" style={{ ["--agent" as string]: agentColorVar(s.agent) }}>
                   <div className="plan-step-head">
@@ -71,6 +75,8 @@ export function PlanPanel({ task, finished }: { task: TaskDetail; finished: bool
                   {analysis && <AnalysisOutput view={analysis} />}
                   {research && <ResearchOutput view={research} />}
                   {content && <ContentOutput view={content} />}
+                  {seo && <SeoOutput view={seo} />}
+                  {dev && <DeveloperOutput view={dev} />}
                 </li>
               );
             })}
@@ -328,6 +334,145 @@ function ContentOutput({ view }: { view: ContentView }) {
           </ol>
         </>
       )}
+    </details>
+  );
+}
+
+function SeoOutput({ view }: { view: SeoView }) {
+  const band = scoreBand(view.score);
+  const groups = groupIssues(view.issues);
+  return (
+    <details className="research seo" open>
+      <summary>
+        SEO check <span className={`seo-score seo-${band}`}>{view.score} / 100: {scoreLabel(view.score)}</span>
+      </summary>
+      {view.simulated && <p className="sample-banner">This checks a sample draft, not real research or a real AI model.</p>}
+      <p className="trust-line">
+        {view.target === "html" ? "Checked the HTML you pasted." : "Checked the written draft."} Every problem below was found by code, not guessed by an AI.
+      </p>
+      <div className="seo-meter" role="img" aria-label={`SEO score ${view.score} out of 100`}>
+        <span className={`seo-meter-fill seo-${band}`} style={{ width: `${view.score}%` }} />
+      </div>
+      {view.notes.map((n) => (
+        <p key={n} className="sample-banner">
+          {n}
+        </p>
+      ))}
+      {groups.length === 0 ? (
+        <p className="seo-clean">No problems found.</p>
+      ) : (
+        groups.map((g) => (
+          <div key={g.severity} className="seo-group">
+            <h3 className="panel-sub">
+              {severityLabel(g.severity)} <span className="muted">({g.items.length})</span>
+            </h3>
+            <ul className="seo-issues">
+              {g.items.map((i) => (
+                <li key={i.id} className={`seo-issue seo-sev-${g.severity}`}>
+                  <p>{i.message}</p>
+                  {i.fix && <p className="muted seo-fix">How to fix: {i.fix}</p>}
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))
+      )}
+      {(view.suggestedTitle || view.suggestedDescription) && (
+        <>
+          <h3 className="panel-sub">Suggested search listing</h3>
+          <p className="muted seo-source">{view.suggestionSource === "ai" ? "Written by the AI and checked for length by code." : "Made automatically from the page text."}</p>
+          <div className="serp">
+            {view.suggestedTitle && <p className="serp-title">{view.suggestedTitle}</p>}
+            {view.suggestedDescription && <p className="serp-desc">{view.suggestedDescription}</p>}
+          </div>
+          <p className="muted seo-lengths">
+            {view.suggestedTitle && <>Title: {lengthNote(view.suggestedTitle, 30, 60)}. </>}
+            {view.suggestedDescription && <>Description: {lengthNote(view.suggestedDescription, 70, 160)}.</>}
+          </p>
+        </>
+      )}
+      {view.suggestedKeywords.length > 0 && (
+        <>
+          <h3 className="panel-sub">Keywords</h3>
+          <ul className="chips">
+            {view.suggestedKeywords.map((k) => (
+              <li key={k} className="chip">
+                {k}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      {view.stats.length > 0 && (
+        <dl className="facts seo-stats">
+          {view.stats.map((s) => (
+            <div key={s.label}>
+              <dt>{s.label}</dt>
+              <dd>{s.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </details>
+  );
+}
+
+function CodeFile({ file }: { file: DevFile }) {
+  const [copied, setCopied] = useState<"idle" | "done" | "failed">("idle");
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(file.content);
+      setCopied("done");
+    } catch {
+      setCopied("failed");
+    }
+    setTimeout(() => setCopied("idle"), 2000);
+  };
+  return (
+    <details className="code-file">
+      <summary>
+        <span className="code-path">{file.path}</span>
+        <span className={`code-status code-${file.status}`}>{statusLabel(file.status)}</span>
+        <span className="muted code-lines">{lineLabel(file.content)}</span>
+      </summary>
+      {file.purpose && <p className="muted">{file.purpose}</p>}
+      {file.errors.length > 0 && (
+        <ul className="criteria code-errors">
+          {file.errors.map((e) => (
+            <li key={e}>{e}</li>
+          ))}
+        </ul>
+      )}
+      <div className="code-actions">
+        <button type="button" className="button button-small" onClick={copy}>
+          {copied === "done" ? "Copied" : copied === "failed" ? "Could not copy" : "Copy code"}
+        </button>
+        {toolLabel(file) && <span className="muted">{toolLabel(file)}</span>}
+      </div>
+      <pre className="code-block" tabIndex={0} aria-label={`Code of ${file.path}`}>
+        <code>{file.content}</code>
+      </pre>
+    </details>
+  );
+}
+
+function DeveloperOutput({ view }: { view: DevView }) {
+  return (
+    <details className="research developer" open>
+      <summary>
+        Code <span className={`qa-badge ${view.needsReview ? "qa-review" : "qa-pass"}`}>{summaryLine(view)}</span>
+      </summary>
+      <p className="trust-line">The code was only read and syntax-checked. It was never run. Test it yourself before you use it.</p>
+      {view.needsReview && <p className="sample-banner">Some files have problems. Read them carefully before you use them.</p>}
+      {view.problems.map((p) => (
+        <p key={p} className="sample-banner">
+          {p}
+        </p>
+      ))}
+      {view.notes && <p className="research-summary">{view.notes}</p>}
+      {view.files.map((f) => (
+        <CodeFile key={f.path} file={f} />
+      ))}
     </details>
   );
 }
