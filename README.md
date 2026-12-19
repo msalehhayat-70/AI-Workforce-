@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.14.0, Day 14 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **The other agents (Data Analyst, SEO, Developer) are not built yet** (Day 14 onward) and their steps are still simulated. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but only research and content steps do real work; every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.16.0, Day 16 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **Five specialist agents are real now: Research, Data Analyst, Content Writer + QA, SEO and Developer.** **A task no longer loses its work:** if a worker dies halfway the next worker resumes (finished steps are kept, the plan is not made again), and a failed task can be retried from the failed step with a higher budget. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but a step is real only for an agent that is built and configured (the Developer needs a real model key, because there is nothing honest it can do offline); every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -25,11 +25,13 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 15. [The Writer and QA in detail](#the-writer-and-qa-in-detail)
 16. [Live updates in detail](#live-updates-in-detail)
 17. [The Data Analyst in detail](#the-data-analyst-in-detail)
-18. [Testing](#testing)
-19. [Design decisions](#design-decisions)
-20. [Roadmap](#roadmap)
-21. [Documentation](#documentation)
-22. [Troubleshooting](#troubleshooting)
+18. [SEO and Developer in detail](#seo-and-developer-in-detail)
+19. [Reliability in detail](#reliability-in-detail)
+20. [Testing](#testing)
+21. [Design decisions](#design-decisions)
+22. [Roadmap](#roadmap)
+23. [Documentation](#documentation)
+24. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -60,7 +62,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.14.0)
+### Built and tested (v0.16.0)
 
 | Area | What exists |
 |---|---|
@@ -77,11 +79,15 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Live task page** | A task page that is still running opens a live stream (server-sent events) and updates by itself, usually within a second: status, activity lines, the **agent graph** (each plan step as a node, coloured by agent, running ones glow, active dependencies animate) and a **timeline** (one bar per step; bars that overlap ran in parallel). If the connection drops it reconnects and resumes from the last event it saw; if streaming does not work at all it falls back to polling every 3 seconds, and a badge always says which mode is active (Live, Reconnecting, or Updating every few seconds) |
 | **Content writer + QA** | Writes a Markdown draft from the research findings of the steps it depends on, citing sources with markers like [S1]. A QA review checks the draft (automatic checks in code, plus an AI review against the plan's success criteria). If it fails, the writer rewrites with the reviewer's notes, at most 2 times. A draft that still fails is returned marked "needs review", never silently as good. Every review is saved in the `qa_reviews` table and shown on the task page (QA badge, quality notes, revision history) |
 | **Data Analyst + CSV upload** | Attach a CSV when you create a task. The analyst profiles it in code (types, totals, averages, group leaders, trends, correlations), draws bar, histogram and line charts with hover tooltips and a table view, and writes key findings that each cite the numbers behind them. Numbers are calculated by code; a real AI model only explains them and is checked against the facts. See [the Data Analyst in detail](#the-data-analyst-in-detail) |
+| **SEO agent** | Audits either HTML you paste into the request or the Content Writer's draft. **The audit is code, not AI:** title and description length, one H1, heading order, image alt text, language, viewport, noindex, canonical, thin content, links, social tags (HTML); headings, long sentences and paragraphs, links (Markdown). Each problem has a severity and a how-to-fix line, and the score is 100 minus 15 per error, 7 per warning and 2 per tip. A real model only suggests a meta title, description and keywords, and they are accepted only if they fit the length limits. The server never fetches a URL. |
+| **Resume after a crash** | If a worker dies mid-task, the next worker loads the saved plan, keeps every step that already finished (with its output), puts the interrupted ones back to pending, and runs only what is left. The plan is not made again, so no second planning call is paid for. The activity list says "Resuming: 1 of 3 steps already finished, 2 left to run." |
+| **Retry from the failed step** | On a failed task the page shows "Retry this task": how many steps are kept, and a budget field. `POST /tasks/{id}/retry` puts the task back in the queue with a fresh round of attempts; the budget can only be kept or raised, and what was already spent still counts, so a retry can never cost more than the budget you set. |
+| **Developer agent** | A real model writes up to 6 small files (simple relative paths, allowed extensions, 40,000 characters each). **Code checks them and never runs them:** Python with `ast`, JSON, HTML tag balance, CSS braces, JavaScript with `node --check` when node exists, TypeScript by bracket balance only. A failure gets one repair round with the errors shown to the model; if it still fails the result says "needs your review" and the file shows "Syntax error". Not-checkable files (Markdown, SQL) say "Not checked", never "OK". |
 | **Demo result** | Steps of agents that are not built yet are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
 ### Planned (not built yet)
 
-SEO and Developer agents (15), budgets and resume-after-crash (16), approval inbox and built-in delivery by email and signed webhook (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+Budgets and resume-after-crash (16), approval inbox and built-in delivery by email and signed webhook (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -394,6 +400,25 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 
 ---
 
+## Reliability in detail
+
+**Resume (`app/graph/resume.py`, `resume_store.py`).** Every claim, first or later, asks one question before planning: is there already a saved plan with steps for this task?
+
+1. **No** (first run, or a crash before the plan was saved): plan as usual.
+2. **Yes**: `build_resume` (pure code, tested without a database) checks the saved plan is valid (same validator as a fresh plan, so a corrupt or hand-edited plan is not trusted) and that the step rows match the plan exactly. If anything is off it plans again. Otherwise it keeps every `completed` step that has a real output and marks `running`, `failed` and `skipped` steps (and any "completed" step whose output is missing) to run again.
+3. **Reset is fenced.** One SQL statement puts those steps back to `pending`, clears their old output and error, and adds 1 to `retry_count` for steps that actually ran again. It only works if `tasks.attempts` still equals the worker's attempt, so a slow old worker cannot reset steps under a new one.
+4. **The executor starts from the kept outputs.** `run_plan(..., done=...)` treats finished steps as already complete: they are not run again, and their outputs flow to the steps that depend on them exactly as in a normal run. The task result says how many steps were reused.
+
+**Retry (`POST /tasks/{id}/retry`).** Only a `failed` task of the caller (other cases: 404 for someone else's task, 409 `TASK_NOT_RETRYABLE`, 429 when the user already has too many active tasks). One SQL statement does everything atomically: status back to `queued`, result cleared, `attempt_base = attempts`, and the budget raised with `GREATEST(old, new)`. Two retries at once: one wins, the other gets 409. The worker then follows the normal resume path above.
+
+**Why `attempt_base` (migration 0002).** `attempts` is the fencing token, so it must never go down: a slow old worker still holding attempt 3 must not collide with a new attempt 3 after a retry. But a retry should give the task a fresh set of tries. `attempt_base` remembers where the current round started; the tries used in this round are `attempts - attempt_base`.
+
+**Budget.** The per-task budget guard from Day 5 is unchanged and counts everything spent on the task, across retries. A task that failed because it ran out of budget cannot be retried without raising the budget (the page suggests double), and the new budget has an upper limit of $20.
+
+Known limits: retry restarts from the failed steps, not from the middle of a step (a half-finished step runs from its start, and its model calls are paid again); search credits are not part of the budget yet; only a failed task can be retried (a cancelled one cannot).
+
+---
+
 ## Testing
 
 | Suite | Command | Needs |
@@ -402,7 +427,7 @@ Current limits, stated openly: task-level retries have no backoff yet (Day 16); 
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 98 tests |
+| Frontend unit tests | `cd frontend && npm test` | 118 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -417,7 +442,9 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Research agent and search**: 51 tests with a fake search service and a fake LLM (no internet): request shape and auth header of the Tavily call, result parsing and cleaning, unsafe URLs (`javascript:`, `file:`, `data:`, URLs with a password) dropped, error codes mapped to safe messages (the API key never appears in them), retry with the provider's wait time, duplicate URLs merged, at most 8 sources, one repair round for an invalid model answer, unknown and missing citations removed, a source that tries to close its own tag or give instructions cannot escape its block, budget/credential/transient LLM errors turning into a clear step failure, offline mode clearly marked simulated. Deliberately breaking the citation check, the no-source rule, the tag defanging, URL de-duplication, the simulated flag and the URL scheme check made tests fail. **Not tested here:** a real call to Tavily (no network or key in the authoring environment), so the request/response handling follows the documentation but has not run against the live service.
 - **Writer and QA**: 23 tests with a fake LLM: the QA verdict is decided by code (a major issue fails even at score 100; a score below 70 fails; a model that says "pass" cannot override a missing citation), unreadable model reviews fall back to the automatic checks and say so, a bad first draft is rewritten with the reviewer's exact notes, the loop stops after 2 revisions (at most 3 drafts and 3 reviews) and the result is marked needs review, forged citations never reach the final text, the sources list is built by code from what was actually cited, sources from several research steps are merged without id clashes, sample research makes the draft "simulated" even with a real model, and the offline writer makes no model call. Deliberately breaking the verdict rule, the score threshold, the unknown-citation check, the revision limit, the forged-citation removal, the feedback to the writer, the simulated flag, the id remapping and the needs-review flag made tests fail. The QA-history SQL ran against PostgreSQL 16 (9 checks: reviews are written in the same transaction as the step finishing, a bad verdict, score or revision number is rejected by the table and rolls back the whole step, re-planning removes old reviews); the Day 10 step SQL was re-run (16 checks) to confirm nothing regressed. **Not tested here:** a real model writing or reviewing (no key in the authoring environment): the prompts and the JSON handling are tested only with a scripted fake model.
 - **Live updates**: 27 backend tests drive the stream generator with a fake database, a fake clock and no network: message format, delivery order, no duplicates, a late-committed lower event id still delivered, the status/steps update sent only when it changes, one extra round after the task finishes so the last event is not lost, quiet-time keep-alive, the connection-length limit, a database error ending the stream cleanly without leaking details, client cancellation not being swallowed, and the per-user stream limit including a double release. Breaking each of those rules on purpose made tests fail. The stream SQL ran against PostgreSQL 16 (18 checks), including the real race that motivated it: two connections write events, the later id commits first, and a plain `id > last` poll would lose the other event; plus 200+ events inside the re-read window, which exposed an ordering bug that was fixed. 36 frontend tests cover the SSE parser (messages split at every possible byte, CRLF, comments), the reconnect logic (resume id, backoff, fall back to polling after repeated failures, a server error not counting as healthy, a stream that closes empty counting as a failure, stop), the graph layout (parallel columns, longest-path levels, cycles, unknown dependencies) and the timeline (overlap, running bars growing, skipped markers). Two real bugs were found by these tests and fixed: a stream that closed without sending anything was never counted as a failure, and the page grew wider than the phone screen when the graph was wide. **Not tested here:** the `/stream` route itself (FastAPI is not installed in the authoring environment, so the route, its auth dependency and the thread-pool database call have only been type-checked by reading), and a real browser against the real backend.
-- **Frontend**: 214 browser checks in real Chromium against a mock API (112 for the existing pages, 38 for Day 13, and 64 for Day 14: CSV picker, refusals, replace/remove/leave cleanup, attach on create, the analysis panel, chart geometry and tooltips by mouse and keyboard, table view, phone and dark mode. Day 13: stream opens and closes with the task, graph appears with the plan, parallel work shows within 2.5 s instead of waiting for the 3 s poll, timeline overlap, the final event is not lost, leaving the page closes the stream, the server cutting the connection and the client resuming with the last event id without duplicates, a failing stream showing Reconnecting and recovering, the polling fallback in a browser without streaming, phone layout). The mock API follows the backend's contract, and the original 112 cover: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **SEO and Developer**: 57 syntax-check tests (including: the checker never executes code, unsafe paths such as `../x.py`, `.env` and absolute paths are refused, node is used for JavaScript with a bracket-scanner fallback), 25 agent tests with a scripted fake model (repair round, `needs_review`, dropped files, fenced prompts) and 21 audit tests. 14 backend mutants were caught; two survivors were equivalent (a second check that rejects the same paths).
+- **Reliability (Day 16)**: 38 checks of the new SQL on a real PostgreSQL 16 (claim and expiry with `attempt_base`, retry rules and a 4-way retry race with exactly one winner, fenced step reset, migration 0002 up, down and up again), and 22 Python tests of the resume logic and the executor, handler and worker changes. 10 SQL mutants and 10 Python mutants were each caught.
+- **Frontend**: 272 browser checks in real Chromium against a mock API (112 for the existing pages, 38 for Day 13, 64 for Day 14, 30 for Day 16 (retry: panel text, budget rules, success, 409, 429, network failure, phone, dark, focus) and 28 for Day 15: issue groups, score meter, suggested listing, code boxes that scroll inside themselves, code shown as text with nothing executed, failed files, light/dark/375px phone). Day 14 had: CSV picker, refusals, replace/remove/leave cleanup, attach on create, the analysis panel, chart geometry and tooltips by mouse and keyboard, table view, phone and dark mode. Day 13: stream opens and closes with the task, graph appears with the plan, parallel work shows within 2.5 s instead of waiting for the 3 s poll, timeline overlap, the final event is not lost, leaving the page closes the stream, the server cutting the connection and the client resuming with the last event id without duplicates, a failing stream showing Reconnecting and recovering, the polling fallback in a browser without streaming, phone layout). The mock API follows the backend's contract, and the original 112 cover: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
@@ -544,6 +571,28 @@ Known limits: ISO dates only (`2026-01-31`); the identifier rule is a name heuri
 
 ---
 
+## SEO and Developer in detail
+
+**SEO (`app/seo/audit.py`, `app/agents/seo.py`).** What gets audited: (1) if your request contains a full HTML page, that page; otherwise (2) the Content Writer's draft from a dependency step. With neither, the step fails with a clear message. The server never opens a URL you type, so there is no way to make it call an internal address.
+
+1. **Audit in code.** HTML is parsed with Python's `html.parser` (no extra dependency). Findings are rules with fixed limits: title 30 to 60 characters, description 70 to 160, one H1, no skipped heading levels, every image has an `alt` attribute (an empty `alt=""` is allowed for decorative images), `lang`, viewport, `noindex`, canonical, at least 300 words, internal links, social tags. Markdown gets the rules that make sense for a draft.
+2. **Score.** 100 minus 15 per error, 7 per warning, 2 per tip, never below 0. The task page shows the number, a meter and a word ("Good", "Needs work", "Poor"), so colour is never the only signal.
+3. **Suggestions.** Offline, code writes a title and description from the page text. With a real model, the model proposes a title, description and keywords from the page text; code accepts them only if they fit the limits (two tries), otherwise the automatic ones are shown with a note.
+
+**Developer (`app/agents/developer.py`, `app/devcheck/syntax.py`).**
+
+1. **Needs a real model.** With the default `fake` provider the Developer step stays simulated: pretending to write code would be dishonest.
+2. **Output rules.** The model answers with JSON `{files, notes}`. Code accepts at most 6 files, paths like `src/app.py` (relative, at most 4 parts, no hidden files, no `..`), allowed extensions only, 40,000 characters each, no duplicates.
+3. **Syntax check, never execution.** Python: `ast.parse`. JSON: `json.loads`. HTML: tag balance (tags HTML lets you leave open, such as `li` and `p`, are fine). CSS: brace balance that ignores strings and comments. JavaScript: `node --check` in a temporary folder with a 10-second limit when node is installed, otherwise a bracket scanner. TypeScript: bracket scanner only, and the result says so. Anything else is "Not checked".
+4. **One repair round.** If a file has a problem, the model sees the exact errors and answers once more. If it still fails, the files come back with their real status and the result is marked "needs your review".
+5. **Where the code lives.** It is shown as plain text in the task page with a Copy button. It is never inserted as HTML and never run.
+
+**Prompt safety.** Text from the page, from earlier steps or from the web is placed inside a fenced block (`<page>`, `<context>`, `<source>`, ...) and described as data. The fence tags are neutralised if the data tries to write them. Day 15 found that this only covered `<source>`; it now covers every fence tag the agents use.
+
+Known limits: the SEO audit is static (no page speed, no ranking, no live crawl); TypeScript is not parsed; generated code is not executed or tested, so "Syntax OK" does not mean "it works".
+
+---
+
 ## Design decisions
 
 1. **API and worker are separate processes.** Agent runs take minutes; running them in a request would time out. The API only writes jobs; the worker executes them.
@@ -569,6 +618,12 @@ Known limits: ISO dates only (`2026-01-31`); the identifier rule is a name heuri
 21. **Uploads are boring on purpose.** JSON body instead of multipart, `.csv` only, parsed at upload, server-generated file names, atomic attach. Less surface than a general file service.
 22. **No external automation tool.** n8n was planned for delivery and dropped. Delivery will be plain Python in the backend (SMTP and a signed webhook), so it is testable and has no extra service to run.
 
+23. **Audit in code, suggest with a model.** Everything checkable is a rule with a fixed limit; the model only writes text, and its text is accepted only when it fits the limits.
+24. **Generated code is read, never run.** Running model-written code on our server would be remote code execution as a feature. We parse it, show the real result, and say "needs your review" instead of pretending.
+
+25. **Never reset the fencing token.** A retry starts a fresh round of tries with `attempt_base`, not by setting `attempts` back to 0, so a slow old worker can never collide with a new attempt.
+26. **Resume instead of re-plan.** A saved, valid plan is trusted and reused; finished steps are kept. This saves money and time, and a retry that raises the budget continues the work instead of starting again.
+
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ---
@@ -591,8 +646,8 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 12 | Writer and QA: revision loop | Done |
 | 13 | Live UI: SSE, agent graph, timeline | Done |
 | 14 | Data Analyst: upload, analysis, charts | Done |
-| 15 | SEO and Developer agents | Next |
-| 16 | Reliability: budget, retry from step, resume | Planned |
+| 15 | SEO and Developer agents | Done |
+| 16 | Reliability: budget, retry from step, resume | Done |
 | 17 | Approvals and built-in delivery (email, signed webhook) | Planned |
 | 18 | Reports: PDF and DOCX | Planned |
 | 19 | Dashboard polish: usage, memory, templates | Planned |
@@ -622,7 +677,8 @@ Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DE
 |---|---|
 | Frontend shows "Cannot reach the server" | Backend is not running on port 8000, or you opened the built site without the dev proxy. Run `uvicorn app.main:app --reload` and use `npm run dev` |
 | `python -m app.llm` says NOT CONFIGURED | Follow the message: a real provider needs `AIW_LLM_MODEL`, a key and an `AIW_LLM_PRICES` entry for that model |
-| Task fails with "reached its budget limit" | The task spent its budget (New task page, default $0.50). Create a new one with a higher budget |
+| Task fails with "reached its budget limit" | The task spent its budget (default $0.50). Open the task and use **Retry this task** with a higher budget: finished steps are kept |
+| Worker crashes with `column "attempt_base" does not exist` (or the same error in the API) | Run `alembic upgrade head` (migration 0002 adds the column), then restart the API and the worker |
 | Overview says database "Not responding" | `docker compose up -d db`, then `alembic upgrade head` |
 | Task page says "Updating every few seconds" instead of Live | Streaming failed six times in a row (or the browser cannot stream). Usual cause: a proxy buffering the response. Behind nginx add `proxy_buffering off;` (the server also sends `X-Accel-Buffering: no`). The page still works by polling |
 | Live stream returns 429 | One user already has 5 streams open (several tabs). Close some or raise `AIW_MAX_STREAMS_PER_USER` |
