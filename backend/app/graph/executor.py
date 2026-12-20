@@ -35,16 +35,24 @@ class RunSummary:
     max_concurrent: int
     simulated: int = 0  # completed steps jo simulated the
     needs_review: int = 0  # completed steps jin ka QA revision limit ke baad bhi fail raha
+    resumed: int = 0  # steps jo pehle se complete the (resume) aur dobara nahi chale
 
 
 def _run_one(runner: StepRunner, step: PlanStep, inputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
     return runner.run(step, inputs)
 
 
-def run_plan(plan: Plan, runner: StepRunner, sink: StepSink, *, max_parallel: int = 3, lost: Any = None) -> RunSummary:
-    """`lost`: threading.Event-jaisa (is_set()). Set ho to TaskAborted."""
+def run_plan(
+    plan: Plan, runner: StepRunner, sink: StepSink, *, max_parallel: int = 3, lost: Any = None, done: dict[str, dict[str, Any]] | None = None
+) -> RunSummary:
+    """`lost`: threading.Event-jaisa (is_set()). Set ho to TaskAborted.
+    `done`: resume par pehle se complete steps ke outputs: unhein dobara nahi chalaya jata, bas unke outputs dependents ko milte hain."""
     state = SharedState()
-    pending: dict[str, PlanStep] = {s.id: s for s in plan.steps}  # plan ke order mein
+    known = {s.id for s in plan.steps}
+    resumed = {k: v for k, v in (done or {}).items() if k in known}
+    for key, output in resumed.items():
+        state.complete(key, output)
+    pending: dict[str, PlanStep] = {s.id: s for s in plan.steps if s.id not in resumed}  # plan ke order mein
     running: dict[Future[dict[str, Any]], PlanStep] = {}
     peak = 0
     workers = max(1, max_parallel)
@@ -104,4 +112,4 @@ def run_plan(plan: Plan, runner: StepRunner, sink: StepSink, *, max_parallel: in
         check_lost()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
-    return RunSummary(len(state.completed), len(state.failed), len(state.skipped), peak, state.simulated_count(), state.needs_review_count())
+    return RunSummary(len(state.completed), len(state.failed), len(state.skipped), peak, state.simulated_count(), state.needs_review_count(), len(resumed))

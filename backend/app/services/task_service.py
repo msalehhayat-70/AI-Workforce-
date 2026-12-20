@@ -1,5 +1,6 @@
 """Tasks ka business logic. Har function user_id leta hai: doosre user ka task kabhi nazar nahi aata (404)."""
 import uuid
+from decimal import Decimal
 
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
@@ -8,6 +9,7 @@ from app.core.errors import AppError
 from app.db.models import Event, Task, TaskStep
 from app.llm import sql as llm_sql
 from app.services import file_service
+from app.services.task_sql import RETRY_TASK
 from app.schemas.task import TERMINAL_STATUSES, TaskCreate, UsageOut
 
 ACTIVE_STATUSES = ("queued", "planning", "waiting_input", "running", "waiting_approval", "needs_review")
@@ -101,5 +103,21 @@ def cancel_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID) -> Task:
         task = get_task(db, user_id, task_id)  # 404 agar apna nahi
         raise AppError("TASK_ALREADY_FINISHED", f"Task pehle se {task.status} hai, cancel nahi ho sakta", 409)
     db.add(Event(task_id=task_id, type="task_cancelled", message="Task cancelled by you"))
+    db.commit()
+    return get_task(db, user_id, task_id)
+
+
+def retry_task(db: Session, user_id: uuid.UUID, task_id: uuid.UUID, budget_usd: Decimal | None, max_active: int) -> Task:
+    """Failed task ko dobara queue mein daalta hai. Complete ho chuke steps bache rehte hain, worker sirf baqi steps chalata hai (resume)."""
+    active = db.scalar(select(func.count()).select_from(Task).where(Task.user_id == user_id, Task.status.in_(ACTIVE_STATUSES)))
+    if (active or 0) >= max_active:
+        raise AppError("TOO_MANY_ACTIVE_TASKS", f"Ek waqt mein {max_active} se zyada active tasks nahi ho sakte. Pehle kuch khatam ya cancel karein", 429)
+    row = db.execute(text(RETRY_TASK), {"id": task_id, "user_id": user_id, "budget": budget_usd}).first()
+    if row is None:
+        db.rollback()
+        task = get_task(db, user_id, task_id)  # 404 agar apna nahi
+        raise AppError("TASK_NOT_RETRYABLE", f"Sirf failed task dobara chalaya ja sakta hai (ye {task.status} hai)", 409)
+    raised = budget_usd is not None and Decimal(row.budget_usd) == budget_usd
+    db.add(Event(task_id=task_id, type="task_retry_requested", message="Retry requested: finished steps are kept and the rest run again" + (f" with a budget of ${row.budget_usd:.2f}." if raised else ".")))
     db.commit()
     return get_task(db, user_id, task_id)

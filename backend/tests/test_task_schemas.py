@@ -73,3 +73,19 @@ def test_step_out_exposes_output_and_error_with_safe_defaults():
     assert s.output is None and s.error is None
     done = StepOut(**base, output={"summary": "x"}, error=None)
     assert done.output == {"summary": "x"}
+
+
+def test_retry_request_budget_rules():
+    from decimal import Decimal
+
+    from app.schemas.task import RetryRequest
+
+    assert RetryRequest().budget_usd is None
+    assert RetryRequest(budget_usd="1.5").budget_usd == Decimal("1.5")
+    assert RetryRequest.model_validate({}).budget_usd is None
+    import pytest
+    from pydantic import ValidationError
+
+    for bad in (0, -1, 20.01, "abc", "1.23456"):
+        with pytest.raises(ValidationError):
+            RetryRequest(budget_usd=bad)

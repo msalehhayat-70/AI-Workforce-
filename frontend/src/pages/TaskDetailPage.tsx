@@ -6,7 +6,9 @@ import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } f
 import { openTaskStream } from "../api/stream";
 import { LiveBadge, LivePanel } from "../components/LivePanel";
 import { PlanPanel } from "../components/PlanPanel";
+import { RetryPanel } from "../components/RetryPanel";
 import { StatusChip } from "../components/StatusChip";
+import { canRetry } from "../lib/retry";
 import { Link } from "../lib/router";
 import { startLive, type LiveState } from "../lib/live";
 import { mergeEvents, POLL_MS, shouldPoll } from "../lib/polling";
@@ -128,6 +130,12 @@ export function TaskDetailPage({ id }: { id: string }) {
     }
   }
 
+  function onRetried(task: TaskDetail) {
+    setNotice(null);
+    setView({ state: "ok", task });
+    getTaskEvents(id, lastIdRef.current).then((r) => setEvents((old) => mergeEvents(old, r.items)), () => undefined);
+  }
+
   if (view.state === "loading") return <div className="page"><p className="muted" role="status">Loading task…</p></div>;
 
   if (view.state === "missing" || view.state === "error") {
@@ -178,6 +186,7 @@ export function TaskDetailPage({ id }: { id: string }) {
         </div>
       )}
       {notice && <p className="form-error" role="alert">{notice}</p>}
+      {canRetry(t.status) && <RetryPanel key={t.id} task={t} onRetried={onRetried} />}
 
       <section className="panel">
         <h2 className="panel-title">Request</h2>

@@ -13,7 +13,7 @@ from app.core.config import Settings, get_settings
 from app.core.errors import AppError
 from app.db.models import Task, User
 from app.db.session import get_db, get_sessionmaker
-from app.schemas.task import EventList, EventOut, FileRef, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
+from app.schemas.task import RetryRequest, EventList, EventOut, FileRef, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
 from app.services import file_service, task_service
 from app.streaming.limiter import StreamLimiter
 from app.streaming.sse import parse_last_event_id, stream_task
@@ -63,6 +63,19 @@ def get_task(task_id: uuid.UUID, user: User = Depends(get_current_user), db: Ses
 @router.post("/{task_id}/cancel", response_model=TaskDetail)
 def cancel_task(task_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> TaskDetail:
     return _detail(db, task_service.cancel_task(db, user.id, task_id))
+
+
+@router.post("/{task_id}/retry", response_model=TaskDetail, status_code=202)
+def retry_task(
+    task_id: uuid.UUID,
+    body: RetryRequest | None = None,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    settings: Settings = Depends(get_settings),
+) -> TaskDetail:
+    """Failed task wahin se dobara: complete steps bache rehte hain, baqi dobara chalte hain. Budget sirf barh sakta hai."""
+    task = task_service.retry_task(db, user.id, task_id, body.budget_usd if body else None, settings.max_active_tasks_per_user)
+    return _detail(db, task)
 
 
 @router.get("/{task_id}/events", response_model=EventList)

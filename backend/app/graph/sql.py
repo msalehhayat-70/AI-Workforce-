@@ -51,3 +51,25 @@ STEP_EVENT = """
 INSERT INTO events (task_id, step_id, type, message, payload)
 VALUES (:task_id, :step_id, :type, :message, CAST(:payload AS jsonb))
 """
+
+# ---- Resume (Day 16) -----------------------------------------------------------------------------------------------------------
+# Parameters: :id
+LOAD_PLAN = "SELECT plan FROM tasks WHERE id = :id"
+
+# Parameters: :id
+LOAD_STEP_ROWS = "SELECT step_key, status, output FROM task_steps WHERE task_id = :id"
+
+# Jo step beech mein toota (running), fail hua ya skip hua use dobara pending karo. Completed step ko haath nahi lagta, siwa us ke jis ka
+# output ghayab ya object nahi (us par bharosa nahi, build_resume bhi use dobara chalata hai).
+# retry_count sirf un steps ka badhta hai jo asal mein dobara chalenge (running/failed), skipped ka nahi.
+# Fenced: sirf wahi worker jis ka task hai (attempts = :attempt). Parameters: :id, :attempt
+RESET_STEPS = """
+UPDATE task_steps s
+SET status = 'pending', output = NULL, error = NULL, started_at = NULL, finished_at = NULL,
+    retry_count = s.retry_count + CASE WHEN s.status IN ('running', 'failed') THEN 1 ELSE 0 END
+FROM tasks t
+WHERE s.task_id = :id
+  AND (s.status IN ('running', 'failed', 'skipped') OR (s.status = 'completed' AND (s.output IS NULL OR jsonb_typeof(s.output) <> 'object')))
+  AND t.id = s.task_id AND t.attempts = :attempt AND t.status IN ('planning', 'running')
+RETURNING s.step_key
+"""

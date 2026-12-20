@@ -82,11 +82,13 @@ Sab endpoints ko `Authorization: Bearer <access>` chahiye. Har query user_id se 
 | GET /tasks | `?status=&q=&page=1&page_size=20` (page_size 1-50, q <=100 chars, title ya request mein case-insensitive search; `%` `_` literal) | 200 `{items, total, page, page_size}`, naya pehle |
 | GET /tasks/{id} | | 200 Task + `plan`, `result`, `steps[]` (abhi khali) |
 | POST /tasks/{id}/cancel | | 200 Task (status `cancelled`) + `task_cancelled` event |
+| POST /tasks/{id}/retry | optional `{"budget_usd": 1.0}` (0 se bara, <= 20; sirf barh sakta hai) | 202 Task (status `queued`) + `task_retry_requested` event. Complete steps bache rehte hain |
 
 | Code | Status | Kab |
 |---|---|---|
 | TASK_NOT_FOUND | 404 | id maujood nahi ya kisi aur user ka hai |
 | TASK_ALREADY_FINISHED | 409 | completed/failed/cancelled task cancel karna (atomic UPDATE, race mein bhi ek hi jeetta hai) |
+| TASK_NOT_RETRYABLE | 409 | task `failed` nahi hai (race mein bhi sirf ek retry jeetta hai) |
 | TOO_MANY_ACTIVE_TASKS | 429 | active tasks `AIW_MAX_ACTIVE_TASKS_PER_USER` (default 10) tak pahunch gaye |
 
 | GET /tasks/{id} (Day 8) | | Ab `usage: {calls, input_tokens, output_tokens, cost_usd}` bhi (sirf is task ki AI calls; calls na hon to sab 0). `result` mein demo task ke liye `summary` (AI ne request ek jumle mein dohrayi) aur `llm {provider, model, tokens, cost_usd}` aa sakte hain |
@@ -115,3 +117,5 @@ Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/repor
 | DELETE /files/{id} | | `204`; doosre ki file 404; task se juri file 409 `FILE_IN_USE` |
 
 `GET /tasks/{id}` ab `file: {id, filename, size_bytes} | null` deta hai; step `output` mein data analyst ka natija (dataset, columns, facts, insights, charts, notes).
+
+**Step output (Day 15).** `seo` step: `{simulated, target: html|markdown, score, title, issues[{id, severity: error|warning|info, message, fix}], stats, keywords[{term, count}], suggested_keywords[], suggestions{title, meta_description}, notes[], suggestion_source: rules|llm:<model>}`. `developer` step: `{simulated: false, files[{path, language, purpose, content, check{status: passed|failed|unchecked, tool, errors[]}}], notes, repaired, all_checked_ok, needs_review, problems[]}`. Koi naya endpoint nahi.

@@ -3,6 +3,8 @@
 Queue ke teen usool:
 1. Claim: `FOR UPDATE SKIP LOCKED` - jo row koi aur worker ne lock ki hai usay chhor kar agli le lo, is liye do workers ek task nahi uthate.
 2. Lease: claim par `locked_until` aage set hota hai. Worker mar jaye to lease khatam hone par koi aur task utha leta hai.
+   Retry from step (Day 16): `attempts` kabhi reset nahi hota. `attempt_base` uska hissa hai jo pichhle rounds ka tha, is liye "is round ki
+   koshishein" = attempts - attempt_base.
 3. Fencing: har claim `attempts` barhata hai. Worker apni `attempt` value saath rakhta hai aur har update mein `attempts = :attempt`
    lagata hai. Agar task kisi aur ne dobara claim kar liya (ya user ne cancel kar diya) to purane worker ke updates 0 rows badlate hain
    aur wo jaan jata hai ke ab task uska nahi.
@@ -12,7 +14,7 @@ Queue ke teen usool:
 CLAIM_NEXT = """
 WITH next AS (
     SELECT id FROM tasks
-    WHERE attempts < :max_attempts
+    WHERE attempts - attempt_base < :max_attempts
       AND (status = 'queued' OR (status IN ('planning', 'running') AND locked_until < now()))
     ORDER BY created_at, id
     FOR UPDATE SKIP LOCKED
@@ -24,7 +26,7 @@ SET status = 'planning',
     locked_until = now() + (:lease_seconds * interval '1 second')
 FROM next
 WHERE t.id = next.id
-RETURNING t.id, t.user_id, t.title, t.request, t.attempts
+RETURNING t.id, t.user_id, t.title, t.request, t.attempts, t.attempts - t.attempt_base AS run_attempt
 """
 
 # Parameters: :id, :attempt, :lease_seconds
@@ -75,7 +77,7 @@ SET status = 'failed',
     result = jsonb_build_object('error', 'The worker stopped before finishing this task.'),
     completed_at = now(),
     locked_until = NULL
-WHERE attempts >= :max_attempts
+WHERE attempts - attempt_base >= :max_attempts
   AND (status = 'queued' OR (status IN ('planning', 'running') AND locked_until < now()))
 RETURNING id
 """

@@ -95,3 +95,10 @@ export const getTaskEvents = (id: string, after = 0): Promise<{ items: TaskEvent
 
 export const cancelTask = (id: string): Promise<TaskDetail> =>
   apiFetch<TaskDetail>(`/tasks/${encodeURIComponent(id)}/cancel`, { method: "POST" });
+
+/** Failed task ko wahin se dobara chalana: complete steps bache rehte hain. `budgetUsd` sirf barha sakta hai. */
+export const retryTask = (id: string, budgetUsd?: number | null): Promise<TaskDetail> =>
+  apiFetch<TaskDetail>(`/tasks/${encodeURIComponent(id)}/retry`, {
+    method: "POST",
+    ...(budgetUsd != null ? { body: JSON.stringify({ budget_usd: budgetUsd }) } : {}),
+  });

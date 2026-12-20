@@ -322,6 +322,8 @@ a {
 }
 .field input:focus-visible {
   border-color: var(--primary);
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
 }
 .field input[aria-invalid="true"] {
   border-color: var(--danger);
@@ -1076,3 +1078,9 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .code-errors { color: var(--danger); }
 .developer, .seo { min-width: 0; }
 .button-small { padding: 4px 10px; font-size: 14px; min-height: 32px; }
+
+/* ---- Retry (Day 16) ---- */
+.retry .field { max-width: 280px; }
+.retry .form-actions { margin-top: 12px; }
+.retry .button { min-height: 44px; }
+.retry .sample-banner { margin-bottom: 12px; }

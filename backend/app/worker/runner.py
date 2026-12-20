@@ -17,7 +17,12 @@ class Claim:
     user_id: str
     title: str
     request: str
-    attempt: int  # fencing token (tasks.attempts)
+    attempt: int  # fencing token (tasks.attempts): kabhi reset nahi hota
+    run_attempt: int | None = None  # is round ki koshish (attempts - attempt_base). None (purane tests) = attempt
+
+    @property
+    def tries(self) -> int:
+        return self.attempt if self.run_attempt is None else self.run_attempt
 
 
 class PermanentFailure(Exception):
@@ -131,7 +136,7 @@ class Worker:
         except Exception as exc:  # handler ki koi bhi ghalti worker ko girana nahi chahiye
             log.exception("task handler failed", extra={"task_id": claim.id, "attempt": claim.attempt})
             reason = f"{type(exc).__name__}"
-            if claim.attempt < self.max_attempts:
+            if claim.tries < self.max_attempts:
                 self.queue.requeue(claim, reason)
             else:
                 self.queue.fail(claim, "The task failed after several attempts.")

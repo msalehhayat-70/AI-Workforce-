@@ -22,6 +22,10 @@ class FileCheck(Protocol):
     def for_task(self, task_id: str) -> Any: ...
 
 
+class ResumeLike(Protocol):
+    def load(self, claim: Claim) -> Any: ...  # ResumePoint ya None
+
+
 class PlanSink(Protocol):
     def save(self, claim: Claim, plan: Plan) -> bool: ...
 
@@ -34,22 +38,28 @@ def make_manager_handler(
     max_parallel: int = 3,
     runner_factory: Callable[[Claim, Plan], StepRunner] | None = None,
     files: FileCheck | None = None,
+    resume: ResumeLike | None = None,
 ) -> Handler:
     """`runner` (ya task-wise `runner_factory`) aur `sink_factory` hon to plan chalta hai; warna sirf plan banta aur save hota hai."""
 
     def manager_handler(claim: Claim, ctx: TaskContext) -> dict[str, Any]:
         ctx.checkpoint("Reading the request")
-        ctx.checkpoint("Planning the work")
-        try:
-            if files is not None and files.for_task(claim.id) is not None:
-                plan = planner.plan(claim.request, task_id=claim.id, has_data_file=True)  # kwarg sirf file hone par: purane planners chalte rahen
-            else:
-                plan = planner.plan(claim.request, task_id=claim.id)
-        except PERMANENT as exc:
-            raise PermanentFailure(getattr(exc, "user_message", None) or "Planning failed.") from exc
-        ctx.checkpoint("Saving the plan")
-        if not store.save(claim, plan):
-            raise TaskAborted(claim.id)
+        point = resume.load(claim) if resume is not None else None  # pehle ka plan aur complete steps (crash/retry): nayi plan nahi banti
+        if point is not None:
+            plan = point.plan
+            ctx.checkpoint("Resuming the plan")
+        else:
+            ctx.checkpoint("Planning the work")
+            try:
+                if files is not None and files.for_task(claim.id) is not None:
+                    plan = planner.plan(claim.request, task_id=claim.id, has_data_file=True)  # kwarg sirf file hone par: purane planners chalte rahen
+                else:
+                    plan = planner.plan(claim.request, task_id=claim.id)
+            except PERMANENT as exc:
+                raise PermanentFailure(getattr(exc, "user_message", None) or "Planning failed.") from exc
+            ctx.checkpoint("Saving the plan")
+            if not store.save(claim, plan):
+                raise TaskAborted(claim.id)
         result: dict[str, Any] = {"demo": True, "steps": len(plan.steps), "plan_source": plan.source}
         if (runner is None and runner_factory is None) or sink_factory is None:
             result["message"] = "Plan created. Agents are not connected yet, so the steps were not executed."
@@ -57,7 +67,7 @@ def make_manager_handler(
         ctx.checkpoint("Running the plan")
         step_runner = runner_factory(claim, plan) if runner_factory is not None else runner
         assert step_runner is not None
-        summary = run_plan(plan, step_runner, sink_factory(claim), max_parallel=max_parallel, lost=ctx.lost)
+        summary = run_plan(plan, step_runner, sink_factory(claim), max_parallel=max_parallel, lost=ctx.lost, done=point.done if point is not None else None)
         if summary.failed:
             raise PermanentFailure(
                 f"{summary.failed} step{'s' if summary.failed != 1 else ''} failed"
@@ -79,6 +89,9 @@ def make_manager_handler(
             )
         if summary.needs_review:
             result["message"] += f" {summary.needs_review} step{'s' if summary.needs_review != 1 else ''} did not pass the quality check and need{'' if summary.needs_review != 1 else 's'} your review."
+        if summary.resumed:
+            result["resumed_steps"] = summary.resumed
+            result["message"] += f" {summary.resumed} step{'s' if summary.resumed != 1 else ''} finished earlier and {'were' if summary.resumed != 1 else 'was'} not run again."
         result["max_parallel_steps"] = summary.max_concurrent
         return result
 

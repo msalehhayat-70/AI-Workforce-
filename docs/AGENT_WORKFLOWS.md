@@ -98,3 +98,9 @@ Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.
 - **Short-term memory:** LangGraph checkpoint. **Long-term memory:** `memories` table (user preferences, pichle task ka summary). User isay dekh aur delete kar sakega.
 
 **Data Analyst (Day 14):** user ki CSV profile hoti hai (code mein, Decimal), facts F1..Fn aur charts banti hain; model sirf sentences likhta hai aur har number cited fact mein hona lazmi hai, warna sentence girta hai. Model ko raw rows kabhi nahi milti. File na ho to step simulated rehta hai.
+
+**SEO (Day 15):** request mein paste kiya HTML ya Writer ka draft audit hota hai (rules, code mein): issues, severity, fix, score. Model (agar asli ho) sirf title, description, keywords suggest karta hai; lambai ki hadd se bahar ho to rules ke suggestions. Input na ho to step fail. Audit ka `simulated` flag draft se aata hai.
+
+**Developer (Day 15):** asli model ke baghair simulated. Model JSON mein <= 6 files deta hai; code path/size/extension check karta hai, har file ka syntax check (kabhi execute nahi), ek repair round, phir `needs_review` agar kuch fail ho ya file drop hui ho.
+
+**Resume aur retry (Day 16):** koi bhi claim pehle saved plan dekhta hai. Valid ho to complete steps ke outputs executor ko `done=` mein milte hain (dependents un se wahi input lete hain jo normal run mein lete), baqi steps chalte hain. Retry (`POST /tasks/{id}/retry`) failed task ko queue mein wapas daalta hai aur baqi kaam yehi raasta karta hai. Adhoora step shuru se dobara chalta hai (uske model calls dobara bill hote hain).

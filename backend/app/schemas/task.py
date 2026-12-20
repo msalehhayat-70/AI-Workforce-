@@ -20,6 +20,12 @@ def derive_title(request: str) -> str:
     return first if len(first) <= TITLE_MAX else first[: TITLE_MAX - 1].rstrip() + "…"
 
 
+class RetryRequest(BaseModel):
+    """Failed task dobara chalane ke liye. `budget_usd`: budget khatam hone se fail hua ho to naya (barha hua) budget. Ghatane ka asar nahi hota."""
+
+    budget_usd: Decimal | None = Field(default=None, gt=0, le=20, max_digits=10, decimal_places=4)
+
+
 class TaskCreate(BaseModel):
     file_id: uuid.UUID | None = None  # pehle POST /files se upload ki hui CSV (apni, aur kisi task se juri na ho)
     request: str = Field(min_length=10, max_length=5000)

@@ -54,9 +54,9 @@ class DbQueue:
             if row is None:
                 db.rollback()
                 return None
-            self._event(db, row.id, "task_claimed", f"A worker picked up the task (attempt {row.attempts}).")
+            self._event(db, row.id, "task_claimed", f"A worker picked up the task (attempt {row.run_attempt}).")
             db.commit()
-            return Claim(id=str(row.id), user_id=str(row.user_id), title=row.title, request=row.request, attempt=row.attempts)
+            return Claim(id=str(row.id), user_id=str(row.user_id), title=row.title, request=row.request, attempt=row.attempts, run_attempt=row.run_attempt)
 
     def mark_running(self, claim: Claim) -> bool:
         return self._fenced(sql.MARK_RUNNING, claim, "task_started", "Work started.", lease_seconds=self._lease)

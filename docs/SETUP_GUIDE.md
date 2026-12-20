@@ -195,3 +195,9 @@ Worker ki naye settings: `AIW_LLM_PROVIDER`, `AIW_LLM_MODEL`, `AIW_LLM_PRICES`, 
 - Tavily: tavily.com
 
 Keys chat mein paste mat karein; sirf apni local `.env` file mein rakhein.
+
+## SEO aur Developer agents (Day 15)
+Koi nayi setting nahi. **SEO** hamesha chalta hai (audit code mein hai). **Developer** sirf asli LLM provider par chalta hai (`AIW_LLM_PROVIDER=gemini` ya `anthropic` aur key); `fake` par uska step simulated rehta hai. JavaScript files ka syntax check `node` use karta hai agar worker wali machine par installed ho (`node --version`); warna bracket check hota hai aur result mein likha hota hai. Generated code kabhi chalaya nahi jata.
+
+## Reliability (Day 16)
+Pehle `cd backend && alembic upgrade head` (migration 0002: `tasks.attempt_base`). Naye column ke baghair worker claim par error dega. Resume/retry ke liye koi nayi setting nahi: crash ke baad worker dobara chalao aur wo wahin se aage barhega; failed task par page ka "Retry this task" button use karo.

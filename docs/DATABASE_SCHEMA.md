@@ -29,6 +29,7 @@ erDiagram
 | status | `queued` = intezar mein. `planning`/`running` = worker ke paas. Baqi statuses worker ko nahi chhoote |
 | locked_until | Lease. NULL jab koi worker nahi rakhta. `planning`/`running` ke saath past mein ho to worker mara hua maana jata hai |
 | attempts | Kitni dafa claim hua. Saath hi **fencing token**: worker ke har update mein `attempts = <uski value>` |
+| attempt_base | (Day 16, migration 0002) `attempts` ka wo hissa jo pichhle rounds ka tha. Is round ki koshishein = `attempts - attempt_base`. Retry par `attempt_base = attempts` hota hai; `attempts` kabhi reset nahi hota (fencing token peeche nahi jata) |
 | created_at | Claim order: sabse purana pehle |
 
 Index `ix_tasks_queue` (partial, `status = 'queued'`) hai. Claim query mein lease-expiry ka `OR` hai, is liye Postgres bitmap scan + chhota sort karta hai (20,000 tasks, 400 queued par check kiya); bohat bade tables par yeh query behtar karni hogi (Day 16/20).

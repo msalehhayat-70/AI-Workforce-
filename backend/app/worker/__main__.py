@@ -20,6 +20,7 @@ from app.agents.writer import ContentAgent
 from app.agents.router import AgentRouter
 from app.data.store import DbFileStore
 from app.graph.runner import SimulatedRunner
+from app.graph.resume_store import DbResumeStore
 from app.graph.store import DbStepSink
 from app.manager.handler import make_manager_handler
 from app.manager.planner import Planner
@@ -77,6 +78,7 @@ def main() -> None:
             lambda claim: DbStepSink(sessions, claim),
             max_parallel=settings.worker_max_parallel_steps,
             files=file_store,
+            resume=DbResumeStore(sessions),
             runner_factory=lambda claim, plan: AgentRouter(
                 {
                     **(

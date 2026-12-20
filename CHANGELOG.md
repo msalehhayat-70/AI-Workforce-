@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.16.0] - 2026-12-17
+### Added (backend)
+- **Resume**: `app/graph/resume.py` (pure `build_resume`), `app/graph/resume_store.py` (`DbResumeStore`), `RESET_STEPS` fenced SQL. A claimed task with a valid saved plan is not planned again; finished steps are kept, interrupted, failed and skipped ones run again. `run_plan(done=...)`, `RunSummary.resumed`, `task_resumed` event, `resumed_steps` in the result.
+- **Retry from the failed step**: `POST /tasks/{id}/retry` (optional `budget_usd`, raise only, at most $20), `RetryRequest`, `task_service.retry_task`, `app/services/task_sql.py`, `task_retry_requested` event.
+- **Migration 0002**: `tasks.attempt_base` (with a check `0 <= attempt_base <= attempts`). Claim and expiry now count `attempts - attempt_base`; `Claim.run_attempt` / `Claim.tries`.
+- Tests: `test_resume` (22 tests), a `RetryRequest` test in `test_task_schemas`.
+
+### Added (frontend)
+- **Retry panel** on failed tasks: how many steps are kept, a budget field (doubled when the task ran out of budget; keep or raise only), plain messages for 409, 429, 422 and network errors. `lib/retry.ts`, `components/RetryPanel.tsx`, `retryTask()`; 6 unit tests (118 total). Version 0.16.0.
+- Inputs now show a visible focus outline (before, only the border colour changed).
+
+### Verified
+- 504 Python tests pass in the runnable subset; 118 frontend unit tests; 272 browser checks; 38 SQL checks on a real PostgreSQL 16 (including a retry race with one winner and migration 0002 up, down and up); 10 SQL and 10 Python mutants caught. Light, dark and 375px screenshots reviewed.
+- **Not run here**: the retry service and route, `DbResumeStore` and the worker wiring against a real database through SQLAlchemy, the five FastAPI/SQLAlchemy test files, Alembic itself (the SQL files were run with `psql`), a real model, `npm run build`.
+
+## [0.15.0] - 2026-12-16
+### Added (backend)
+- **SEO agent**: `app/seo/audit.py` (HTML via `html.parser` and Markdown audits, issues with severity and fix, score, keywords, rule-based meta suggestions), `app/agents/seo.py` (audits pasted HTML or the writer's draft; a real model may suggest title, description and keywords, accepted only within length limits; never fetches URLs).
+- **Developer agent**: `app/agents/developer.py` and `app/devcheck/syntax.py` (safe paths, <= 6 files, 40,000 chars each, syntax check without execution for Python, JSON, HTML, CSS, JavaScript and TypeScript, one repair round, `needs_review`). Registered in the worker only when the provider is not `fake`; SEO is always registered.
+- Tests: `test_seo_audit` (21), `test_seo_agent` (13), `test_devcheck` (57), `test_developer_agent` (13).
+
+### Fixed
+- `_defang` only neutralised `<source>`. SEO (`<page>`), Developer (`<context>`) and Analyst (`<task>`, `<facts>`) fences could be closed by text inside the data. It now covers every fence tag (`FENCE_TAGS`), with a test per tag.
+
+### Added (frontend)
+- SEO panel: score and meter, issues grouped Must fix / Should fix / Tip with how-to-fix lines, suggested search listing (with who wrote it and length against the limits), keywords, stats.
+- Code panel: one box per file with its syntax status, copy button, scroll inside the box, shown as plain text only; clear "never run" notice; failed or unchecked files are never labelled OK.
+- `lib/seo.ts`, `lib/developer.ts`, 14 new unit tests (112 total). Version 0.15.0.
+
+### Verified
+- 480 Python tests pass in the runnable subset; 112 frontend unit tests; 242 browser checks (112 + 38 + 64 + 28) in Chromium; 14 backend mutants caught (2 equivalent survivors). Light, dark and 375px screenshots reviewed.
+- **Not run here**: the worker wiring (`app/worker/__main__.py`), the five FastAPI/SQLAlchemy test files, a real model, `npm run build`.
+
 ## [0.14.0] - 2026-12-16
 ### Added (backend)
 - **Data Analyst**: `app/data/` (`table.py` safe CSV parser: BOM, delimiter detection, row/column/cell limits, ragged rows counted; `profile.py` Decimal stats; `insights.py` facts F1..Fn and up to 5 charts; `disk.py` safe names and reads; `sql.py`, `store.py`), `app/agents/analyst.py` (numbers from code, model only phrases them, every number checked against cited facts, retry then rules fallback with a note, `simulated: false`).
