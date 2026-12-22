@@ -187,6 +187,11 @@ export function TaskDetailPage({ id }: { id: string }) {
       )}
       {notice && <p className="form-error" role="alert">{notice}</p>}
       {canRetry(t.status) && <RetryPanel key={t.id} task={t} onRetried={onRetried} />}
+      {t.status === "waiting_approval" && (
+        <p className="sample-banner approval-banner" role="status">
+          The result is ready and waiting for you. Nothing has been sent. <Link to="/approvals">Review and approve it</Link>.
+        </p>
+      )}
 
       <section className="panel">
         <h2 className="panel-title">Request</h2>

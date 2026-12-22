@@ -82,8 +82,11 @@ export function buildListQuery({ status, q, page = 1, pageSize = DEFAULT_PAGE_SI
   return s ? `?${s}` : "";
 }
 
-export const createTask = (request: string, budgetUsd: number, fileId?: string): Promise<Task> =>
-  apiFetch<Task>("/tasks", { method: "POST", body: JSON.stringify({ request, budget_usd: budgetUsd, ...(fileId ? { file_id: fileId } : {}) }) });
+export const createTask = (request: string, budgetUsd: number, fileId?: string, delivery?: { channel: "email" | "webhook"; to?: string } | null): Promise<Task> =>
+  apiFetch<Task>("/tasks", {
+    method: "POST",
+    body: JSON.stringify({ request, budget_usd: budgetUsd, ...(fileId ? { file_id: fileId } : {}), ...(delivery ? { delivery } : {}) }),
+  });
 
 export const listTasks = (params: ListParams): Promise<TaskList> =>
   apiFetch<TaskList>(`/tasks${buildListQuery(params)}`);

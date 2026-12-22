@@ -1,8 +1,10 @@
-import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 
 import { ApiError } from "../api/client";
 import { checkCsvFile, deleteFile, formatBytes, uploadFile, type UploadedFile } from "../api/files";
 import { createTask } from "../api/tasks";
+import { DeliverySection } from "../components/DeliverySection";
+import { checkDelivery, deliveryCreateError, type DeliveryChoice } from "../lib/approvals";
 import { navigate } from "../lib/router";
 
 const MIN = 10;
@@ -40,6 +42,9 @@ export function NewTaskPage() {
   const [file, setFile] = useState<UploadedFile | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [choice, setChoice] = useState<DeliveryChoice>({ kind: "none" });
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const onChoice = useCallback((c: DeliveryChoice) => { setChoice(c); setDeliveryError(null); }, []);
   const fileRef = useRef<UploadedFile | null>(null);
   const submitted = useRef(false);
   const picker = useRef<HTMLInputElement | null>(null);
@@ -93,15 +98,17 @@ export function NewTaskPage() {
     if (request.length > MAX) next.request = `Keep it under ${MAX} characters.`;
     if (!(amount > 0 && amount <= 20)) next.budget = "Enter an amount above $0 and up to $20.";
     setErrors(next);
-    if (Object.keys(next).length > 0) return;
+    const delivery = checkDelivery(choice);
+    if (!delivery.ok) setDeliveryError(delivery.message);
+    if (Object.keys(next).length > 0 || !delivery.ok) return;
 
     setPending(true);
     try {
-      const task = await createTask(request.trim(), amount, file?.id);
+      const task = await createTask(request.trim(), amount, file?.id, delivery.body);
       submitted.current = true;
       navigate(`/tasks/${task.id}`);
     } catch (err) {
-      setFormError(describe(err));
+      setFormError((err instanceof ApiError && deliveryCreateError(err.code)) || describe(err));
       setPending(false);
     }
   }
@@ -189,6 +196,8 @@ export function NewTaskPage() {
             </p>
           )}
         </div>
+
+        <DeliverySection onChange={onChoice} error={deliveryError} />
 
         <div className="field field-narrow">
           <label htmlFor={ids.budget}>Budget (USD)</label>

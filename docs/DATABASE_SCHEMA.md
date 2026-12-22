@@ -30,6 +30,7 @@ erDiagram
 | locked_until | Lease. NULL jab koi worker nahi rakhta. `planning`/`running` ke saath past mein ho to worker mara hua maana jata hai |
 | attempts | Kitni dafa claim hua. Saath hi **fencing token**: worker ke har update mein `attempts = <uski value>` |
 | attempt_base | (Day 16, migration 0002) `attempts` ka wo hissa jo pichhle rounds ka tha. Is round ki koshishein = `attempts - attempt_base`. Retry par `attempt_base = attempts` hota hai; `attempts` kabhi reset nahi hota (fencing token peeche nahi jata) |
+| delivery | (Day 17, migration 0003) jsonb: `{"channel": "email", "to": ...}` ya `{"channel": "webhook"}` ya NULL. Natija bhejna sirf approval ke baad |
 | created_at | Claim order: sabse purana pehle |
 
 Index `ix_tasks_queue` (partial, `status = 'queued'`) hai. Claim query mein lease-expiry ka `OR` hai, is liye Postgres bitmap scan + chhota sort karta hai (20,000 tasks, 400 queued par check kiya); bohat bade tables par yeh query behtar karni hogi (Day 16/20).
@@ -48,7 +49,7 @@ Har table mein `id uuid` primary key aur `created_at timestamptz` hoga (`events.
 | llm_usage | task_id FK, step_id FK, provider, model, input_tokens, output_tokens, cost_usd numeric, latency_ms |
 | tool_calls | step_id FK, tool_name, input jsonb, output_summary, status, latency_ms |
 | qa_reviews | (Day 12 se bharti hai: content step ke har review ki ek row, usi transaction mein jis mein step `completed` hota hai; `revision_no` 0 = pehla draft; ghalat verdict/score/revision CHECK se reject, aur app pehle hi aisi rows chhod deta hai; step delete (re-plan) par CASCADE) | step_id FK, verdict, score, issues jsonb, revision_no |
-| approvals | task_id FK, action_type, payload jsonb, status, decided_by FK users, decided_at |
+| approvals | task_id FK, action_type, payload jsonb, status, decided_by FK users, decided_at. (Day 17, migration 0003) `delivery_status` none/queued/sending/sent/failed, `delivery_attempts`, `deliver_after`, `locked_until`, `delivered_at`, `delivery_error`. UNIQUE (task_id, action_type) |
 | reports | task_id FK, format, path, version |
 | files | user_id FK, task_id FK null, filename, mime, size_bytes, path (Day 14: use hota hai. `path` sirf server ka `{uuid}.csv`, `task_id` atomic UPDATE se judta hai; task ya user delete par row cascade se jati hai, disk ki file app code hatata hai) |
 | memories | user_id FK, kind, content, source_task_id FK tasks null |
@@ -68,3 +69,12 @@ Constraints aur indexes:
 - `tests/schema_checks.sql` in sab rules ko check karta hai.
 
 LangGraph checkpointer apni tables khud banata hai. Schema changes Alembic migrations se honge.
+
+## Approvals aur delivery semantics (Day 17)
+
+- **Guard 3:** `ck_approvals_delivery_needs_approval CHECK (delivery_status = 'none' OR status = 'approved')`. Pending ya rejected row par queued/sending/sent/failed ho hi nahi sakta, chahe code mein ghalti ho.
+- Task khatam hone par ek fenced statement (`COMPLETE_WITH_APPROVAL`): delivery chuni ho aur bhejne layak cheez ho to task `waiting_approval` + pending approval; warna `completed`. `ON CONFLICT (task_id, action_type) DO NOTHING` se dobara chalne par duplicate approval nahi banti.
+- `DECIDE`: sirf maalik, sirf pending, ek hi dafa. Approve par `delivery_status='queued'`, `deliver_after=now()`.
+- `CLAIM_DELIVERY`: sirf `status='approved' AND delivery_status='queued' AND deliver_after <= now()`, `SKIP LOCKED`, `attempts+1`, lease.
+- `FAIL_STALE`: `sending` + lease khatam = `failed` "not known whether delivered". Khud dobara nahi bheja jata (double mail ka khatra); user `Send again` dabata hai.
+- `MARK_FAILED(retry_in_seconds)`: retry_in diya ho to `queued` + backoff, NULL ho to final `failed`.

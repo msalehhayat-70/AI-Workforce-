@@ -201,3 +201,11 @@ Koi nayi setting nahi. **SEO** hamesha chalta hai (audit code mein hai). **Devel
 
 ## Reliability (Day 16)
 Pehle `cd backend && alembic upgrade head` (migration 0002: `tasks.attempt_base`). Naye column ke baghair worker claim par error dega. Resume/retry ke liye koi nayi setting nahi: crash ke baad worker dobara chalao aur wo wahin se aage barhega; failed task par page ka "Retry this task" button use karo.
+
+## Approvals aur delivery (Day 17)
+
+Pehle `cd backend && alembic upgrade head` (migration 0003). Delivery band rehti hai jab tak `.env` mein kuch na bharein; tab New task par section nazar hi nahi aata.
+
+Email ke liye `AIW_SMTP_HOST`, `AIW_SMTP_PORT`, `AIW_SMTP_SECURITY` (starttls/ssl/none), `AIW_SMTP_USERNAME`, `AIW_SMTP_PASSWORD`, `AIW_SMTP_FROM`. Gmail mein app password chahiye. Webhook ke liye `AIW_DELIVERY_WEBHOOK_URL` (https) aur `AIW_DELIVERY_WEBHOOK_SECRET` (kam az kam 16 characters). Development mein `http://localhost` ke liye `AIW_DELIVERY_ALLOW_INSECURE_LOCALHOST=true`. Password/secret sirf `.env` mein, Git mein kabhi nahi. `.env` badalne ke baad backend aur worker dono restart karein.
+
+Asli check: ek task banayen, "Email it to me" chunen, task khatam hone par **Approvals** kholen, message parhen, **Approve and send** dabayen. Status Queued, phir Sent ho. Reject karne par kuch nahi jata.

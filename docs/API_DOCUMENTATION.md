@@ -24,7 +24,7 @@ Base: `/api/v1`. Auth: `Authorization: Bearer <access_token>`. Status: **planned
 | GET | /tasks/{id}/logs | Execution logs |
 | POST | /files | Upload |
 | GET | /approvals | Pending approvals |
-| POST | /approvals/{id}/decision | approve / reject |
+| POST | /approvals/{id}/approve, /reject, /resend | Faisla (Day 17 mein bana) |
 | POST | /tasks/{id}/reports | PDF/DOCX banana |
 | GET | /reports/{id}/download | Download |
 | GET | /agents | Agent catalogue |
@@ -119,3 +119,13 @@ Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/repor
 `GET /tasks/{id}` ab `file: {id, filename, size_bytes} | null` deta hai; step `output` mein data analyst ka natija (dataset, columns, facts, insights, charts, notes).
 
 **Step output (Day 15).** `seo` step: `{simulated, target: html|markdown, score, title, issues[{id, severity: error|warning|info, message, fix}], stats, keywords[{term, count}], suggested_keywords[], suggestions{title, meta_description}, notes[], suggestion_source: rules|llm:<model>}`. `developer` step: `{simulated: false, files[{path, language, purpose, content, check{status: passed|failed|unchecked, tool, errors[]}}], notes, repaired, all_checked_ok, needs_review, problems[]}`. Koi naya endpoint nahi.
+
+### Approvals aur delivery (Day 17)
+
+- `POST /tasks` mein optional `delivery`: `{"channel": "email", "to": "me@x.com"}` ya `{"channel": "webhook"}` (webhook ke saath `to` mana hai, URL server config se aata hai). Channel server par configured na ho to `422 DELIVERY_NOT_CONFIGURED`.
+- `GET /delivery/options` -> `{email, webhook, email_default}`. UI sirf configured channels dikhati hai.
+- `GET /approvals?status=pending|decided|all&limit=` -> `{items: [...]}`. Har item: `id, task_id, task_title, channel, to, subject, body, sample, status (pending|approved|rejected), delivery_status (none|queued|sending|sent|failed), delivery_error, created_at, decided_at`.
+- `POST /approvals/{id}/approve` -> approved + delivery queued. `/reject` -> kuch nahi bheja jata. Dono par task `completed`. Pehle se decide ho chuki ho to `409 APPROVAL_ALREADY_DECIDED`.
+- `POST /approvals/{id}/resend` -> sirf approved + failed par; warna `409 APPROVAL_NOT_RESENDABLE`.
+- Dusre user ki approval har jagah `404 APPROVAL_NOT_FOUND`. Task `waiting_approval` mein rehta hai jab tak faisla na ho.
+- Webhook receiver ke liye: header `X-AIW-Signature: sha256=<HMAC-SHA256(secret, timestamp + "." + body)>`, `X-AIW-Timestamp`, `X-AIW-Event-Id` (approval id, duplicate pehchanne ke liye). `app.delivery.senders.verify_signature` 5 minute se purane timestamp ko rad karta hai.

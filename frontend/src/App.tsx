@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useAuth } from "./auth/AuthContext";
 import { AppShell } from "./components/AppShell";
 import { Link, navigate, usePath } from "./lib/router";
+import { ApprovalsPage } from "./pages/ApprovalsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { HistoryPage } from "./pages/HistoryPage";
 import { NewTaskPage } from "./pages/NewTaskPage";
@@ -15,6 +16,7 @@ function routeFor(path: string, user: import("./api/types").User) {
   if (path === "/") return <OverviewPage user={user} />;
   if (path === "/tasks/new") return <NewTaskPage />;
   if (path === "/tasks") return <HistoryPage />;
+  if (path === "/approvals") return <ApprovalsPage />;
   const m = TASK_PATH.exec(path);
   if (m) return <TaskDetailPage key={m[1]} id={m[1]!} />;
   return <NotFound />;

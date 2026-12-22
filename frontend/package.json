@@ -1,14 +1,14 @@
 {
   "name": "ai-workforce-frontend",
   "private": true,
-  "version": "0.16.0",
+  "version": "0.17.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --import tsx --test tests/client.test.ts tests/tasks.test.ts tests/plan.test.ts tests/research.test.ts tests/content.test.ts tests/sse.test.ts tests/live.test.ts tests/graph.test.ts tests/analysis.test.ts tests/chart.test.ts tests/files.test.ts tests/seo.test.ts tests/developer.test.ts tests/retry.test.ts"
+    "test": "node --import tsx --test tests/client.test.ts tests/tasks.test.ts tests/plan.test.ts tests/research.test.ts tests/content.test.ts tests/sse.test.ts tests/live.test.ts tests/graph.test.ts tests/analysis.test.ts tests/chart.test.ts tests/files.test.ts tests/seo.test.ts tests/developer.test.ts tests/retry.test.ts tests/approvals.test.ts"
   },
   "dependencies": {
     "react": "^19.0.0",
