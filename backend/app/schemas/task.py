@@ -5,6 +5,8 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.delivery.message import validate_email
+
 TaskStatus = Literal[
     "queued", "planning", "waiting_input", "running", "waiting_approval",
     "needs_review", "completed", "failed", "cancelled",
@@ -20,6 +22,21 @@ def derive_title(request: str) -> str:
     return first if len(first) <= TITLE_MAX else first[: TITLE_MAX - 1].rstrip() + "…"
 
 
+class DeliverySpec(BaseModel):
+    """Task khatam hone par natija kahan bhejna hai. Bhejna sirf user ke approve karne ke baad hota hai."""
+
+    channel: Literal["email", "webhook"]
+    to: str | None = None  # email ke liye lazmi; webhook ka URL server config se aata hai, user se nahi
+
+    @model_validator(mode="after")
+    def _check(self) -> "DeliverySpec":
+        if self.channel == "email":
+            self.to = validate_email(self.to or "")
+        elif self.to:
+            raise ValueError("A webhook does not take a recipient.")
+        return self
+
+
 class RetryRequest(BaseModel):
     """Failed task dobara chalane ke liye. `budget_usd`: budget khatam hone se fail hua ho to naya (barha hua) budget. Ghatane ka asar nahi hota."""
 
@@ -31,6 +48,7 @@ class TaskCreate(BaseModel):
     request: str = Field(min_length=10, max_length=5000)
     title: str | None = Field(default=None, max_length=TITLE_MAX)
     budget_usd: Decimal = Field(default=Decimal("0.50"), gt=0, le=20, max_digits=10, decimal_places=4)
+    delivery: DeliverySpec | None = None  # optional: natija approve hone ke baad email/webhook se bhejna
 
     @field_validator("request")
     @classmethod
@@ -63,6 +81,7 @@ class TaskOut(BaseModel):
     budget_usd: float
     created_at: datetime
     completed_at: datetime | None = None
+    delivery: dict[str, Any] | None = None
 
 
 class StepOut(BaseModel):

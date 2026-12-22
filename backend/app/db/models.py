@@ -89,11 +89,13 @@ class Task(Base):
     title: Mapped[str] = mapped_column(Text, nullable=False)
     request: Mapped[str] = mapped_column(Text, nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
-    plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
-    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    plan: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
+    delivery: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))  # {"channel": "email", "to": ...} | {"channel": "webhook"}; bhejna sirf approval ke baad
     budget_usd: Mapped[Decimal] = mapped_column(Numeric(10, 4), nullable=False, server_default="0.5")
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    attempt_base: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")  # retry ke baad ginti: is round ki koshishen = attempts - attempt_base
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
@@ -119,7 +121,7 @@ class TaskStep(Base):
     instruction: Mapped[str] = mapped_column(Text, nullable=False)
     depends_on: Mapped[list[Any]] = mapped_column(JSONB, nullable=False, server_default=text("'[]'"))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
-    output: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    output: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     retry_count: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
     error: Mapped[str | None] = mapped_column(Text)
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -136,7 +138,7 @@ class Event(Base):
     step_id: Mapped[uuid.UUID | None] = _fk("task_steps.id", "SET NULL", nullable=True)
     type: Mapped[str] = mapped_column(Text, nullable=False)
     message: Mapped[str] = mapped_column(Text, nullable=False)
-    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     created_at: Mapped[datetime] = _created_at()
 
 
@@ -170,7 +172,7 @@ class ToolCall(Base):
     id: Mapped[uuid.UUID] = _uuid_pk()
     step_id: Mapped[uuid.UUID] = _fk("task_steps.id", "CASCADE")
     tool_name: Mapped[str] = mapped_column(Text, nullable=False)
-    input: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    input: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     output_summary: Mapped[str | None] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, nullable=False)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
@@ -199,16 +201,24 @@ class Approval(Base):
     __tablename__ = "approvals"
     __table_args__ = (
         CheckConstraint("status IN ('pending', 'approved', 'rejected')", name="ck_approvals_status"),
+        CheckConstraint("delivery_status IN ('none', 'queued', 'sending', 'sent', 'failed')", name="ck_approvals_delivery_status"),
+        CheckConstraint("delivery_status = 'none' OR status = 'approved'", name="ck_approvals_delivery_needs_approval"),
         Index("ix_approvals_task", "task_id"),
     )
 
     id: Mapped[uuid.UUID] = _uuid_pk()
     task_id: Mapped[uuid.UUID] = _fk("tasks.id", "CASCADE")
     action_type: Mapped[str] = mapped_column(Text, nullable=False)
-    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    payload: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     status: Mapped[str] = mapped_column(Text, nullable=False, server_default="pending")
     decided_by: Mapped[uuid.UUID | None] = _fk("users.id", "SET NULL", nullable=True)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivery_status: Mapped[str] = mapped_column(Text, nullable=False, server_default="none")
+    delivery_attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    delivery_error: Mapped[str | None] = mapped_column(Text)
+    deliver_after: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _created_at()
 
 

@@ -5,6 +5,7 @@ from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parent.parent
 SQL = (BACKEND / "alembic" / "sql" / "0001_initial_up.sql").read_text()
+LATER = [p.read_text() for p in sorted((BACKEND / "alembic" / "sql").glob("000[2-9]_*_up.sql"))]  # 0002+: ALTER TABLE ... ADD COLUMN
 MODELS = (BACKEND / "app" / "db" / "models.py").read_text()
 
 _NOT_COLUMNS = ("CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN")
@@ -19,6 +20,9 @@ def sql_tables() -> dict[str, set[str]]:
             if first and first.upper() not in _NOT_COLUMNS:
                 cols.add(first)
         tables[name] = cols
+    for sql in LATER:
+        for table, column in re.findall(r"ALTER TABLE (\w+)\s+ADD COLUMN (?:IF NOT EXISTS )?(\w+)", sql):
+            tables[table].add(column)
     return tables
 
 

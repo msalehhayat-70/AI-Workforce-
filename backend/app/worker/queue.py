@@ -7,6 +7,8 @@ from typing import Any
 from sqlalchemy import text
 from sqlalchemy.orm import Session, sessionmaker
 
+from app.delivery import sql as delivery_sql
+from app.delivery.message import build_payload
 from app.worker import sql
 from app.worker.runner import Claim
 
@@ -67,7 +69,24 @@ class DbQueue:
         )
 
     def complete(self, claim: Claim, result: dict[str, Any]) -> bool:
-        return self._fenced(sql.COMPLETE, claim, "task_completed", "Task completed.", result=json.dumps(result))
+        """Task khatam. Agar user ne delivery chuni thi aur bhejne layak cheez hai to task `waiting_approval` mein jata hai
+        aur pending approval banti hai; warna seedha `completed`. Bhejna sirf approve ke baad (delivery pump)."""
+        result = dict(result)
+        payload = build_payload(result.pop("deliverable", None))  # result mein lamba body nahi rakhte
+        with self._sf() as db:
+            row = db.execute(
+                text(delivery_sql.COMPLETE_WITH_APPROVAL),
+                {"id": uuid.UUID(claim.id), "attempt": claim.attempt, "result": json.dumps(result), "payload": json.dumps(payload) if payload else None},
+            ).first()
+            if row is None:
+                db.rollback()
+                return False
+            if row.status == "waiting_approval":
+                self._event(db, row.id, "approval_requested", "The result is ready. Review it and approve before it is sent.", {"channel": row.channel})
+            else:
+                self._event(db, row.id, "task_completed", "Task completed.", None)
+            db.commit()
+            return True
 
     def requeue(self, claim: Claim, reason: str) -> bool:
         return self._fenced(

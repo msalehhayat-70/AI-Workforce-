@@ -36,6 +36,7 @@ class RunSummary:
     simulated: int = 0  # completed steps jo simulated the
     needs_review: int = 0  # completed steps jin ka QA revision limit ke baad bhi fail raha
     resumed: int = 0  # steps jo pehle se complete the (resume) aur dobara nahi chale
+    outputs: dict[str, dict[str, Any]] | None = None  # sab complete steps ke outputs (deliverable chunne ke liye)
 
 
 def _run_one(runner: StepRunner, step: PlanStep, inputs: dict[str, dict[str, Any]]) -> dict[str, Any]:
@@ -112,4 +113,4 @@ def run_plan(
         check_lost()
     finally:
         pool.shutdown(wait=True, cancel_futures=True)
-    return RunSummary(len(state.completed), len(state.failed), len(state.skipped), peak, state.simulated_count(), state.needs_review_count(), len(resumed))
+    return RunSummary(len(state.completed), len(state.failed), len(state.skipped), peak, state.simulated_count(), state.needs_review_count(), len(resumed), state.outputs())

@@ -39,7 +39,7 @@ def create_task(
     settings: Settings = Depends(get_settings),
 ) -> Task:
     """202 Accepted: task queue mein gaya, kaam baad mein (worker) hoga."""
-    return task_service.create_task(db, user.id, body, settings.max_active_tasks_per_user)
+    return task_service.create_task(db, user.id, body, settings.max_active_tasks_per_user, {"email": settings.email_enabled, "webhook": settings.webhook_enabled})
 
 
 @router.get("", response_model=TaskList)

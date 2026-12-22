@@ -20,7 +20,7 @@ def _not_found() -> AppError:
     return AppError("TASK_NOT_FOUND", "Task nahi mila", 404)
 
 
-def create_task(db: Session, user_id: uuid.UUID, data: TaskCreate, max_active: int) -> Task:
+def create_task(db: Session, user_id: uuid.UUID, data: TaskCreate, max_active: int, delivery_options: dict[str, bool] | None = None) -> Task:
     active = db.scalar(
         select(func.count()).select_from(Task).where(Task.user_id == user_id, Task.status.in_(ACTIVE_STATUSES))
     )
@@ -30,7 +30,9 @@ def create_task(db: Session, user_id: uuid.UUID, data: TaskCreate, max_active: i
             f"Ek waqt mein {max_active} se zyada active tasks nahi ho sakte. Pehle kuch khatam ya cancel karein",
             429,
         )
-    task = Task(user_id=user_id, title=data.title, request=data.request, budget_usd=data.budget_usd)
+    if data.delivery is not None and not (delivery_options or {}).get(data.delivery.channel):
+        raise AppError("DELIVERY_NOT_CONFIGURED", f"{data.delivery.channel.capitalize()} delivery is not set up on this server.", 422)
+    task = Task(user_id=user_id, title=data.title, request=data.request, budget_usd=data.budget_usd, delivery=data.delivery.model_dump() if data.delivery else None)
     db.add(task)
     db.flush()  # task.id chahiye event ke liye
     if data.file_id is not None:

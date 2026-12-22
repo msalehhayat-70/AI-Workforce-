@@ -3,6 +3,7 @@ Asli agents Day 11+ mein judenge; tab tak `SimulatedRunner` steps chalata hai au
 from collections.abc import Callable
 from typing import Any, Protocol
 
+from app.delivery.message import pick_deliverable
 from app.graph.executor import StepSink, run_plan
 from app.graph.runner import StepRunner
 from app.llm.errors import BudgetExceeded, LLMAuthError, LLMRequestError, LLMResponseError, ProviderNotConfigured
@@ -93,6 +94,9 @@ def make_manager_handler(
             result["resumed_steps"] = summary.resumed
             result["message"] += f" {summary.resumed} step{'s' if summary.resumed != 1 else ''} finished earlier and {'were' if summary.resumed != 1 else 'was'} not run again."
         result["max_parallel_steps"] = summary.max_concurrent
+        deliverable = pick_deliverable([s.id for s in plan.steps], summary.outputs or {})
+        if deliverable is not None:
+            result["deliverable"] = deliverable  # queue ise nikal kar approval banati hai (user ne delivery chuni ho to)
         return result
 
     return manager_handler

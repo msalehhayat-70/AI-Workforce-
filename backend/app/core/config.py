@@ -12,7 +12,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.16.0"
+    version: str = "0.17.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -52,6 +52,26 @@ class Settings(BaseSettings):
     max_upload_bytes: int = 2_000_000  # ek CSV ki hadd (data/table.py ki MAX_BYTES se barabar)
     max_unattached_files: int = 5  # ek user ki aisi files jo kisi task se juri nahi
     search_results_per_query: int = 5
+    # Delivery (Day 17): approve hone ke baad email ya signed webhook. Dono default band; .env mein bharne par hi UI mein dikhte hain.
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_from: str | None = None  # jaise "AI Workforce <noreply@yourdomain.com>"
+    delivery_webhook_url: str | None = None  # operator set karta hai, user nahi (SSRF se bachao)
+    delivery_webhook_secret: SecretStr | None = None  # HMAC key, kam az kam 16 characters
+    delivery_allow_insecure_localhost: bool = False  # sirf development: http://localhost webhook
+    delivery_lease_seconds: int = 120
+    delivery_poll_seconds: float = 2.0
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.smtp_host and self.smtp_from)
+
+    @property
+    def webhook_enabled(self) -> bool:
+        return bool(self.delivery_webhook_url and self.delivery_webhook_secret and len(self.delivery_webhook_secret.get_secret_value()) >= 16)
 
     @field_validator("jwt_secret")
     @classmethod

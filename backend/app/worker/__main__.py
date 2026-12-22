@@ -27,6 +27,9 @@ from app.manager.planner import Planner
 from app.search.errors import SearchNotConfigured
 from app.search.providers import build_search
 from app.manager.store import DbPlanStore
+from app.delivery.pump import DeliveryPump
+from app.delivery.senders import EmailSender, SmtpConfig, WebhookSender
+from app.delivery.store import DbDeliveryStore
 from app.worker.queue import DbQueue
 from app.worker.runner import Worker
 
@@ -98,7 +101,23 @@ def main() -> None:
         poll_seconds=settings.worker_poll_seconds,
         heartbeat_seconds=settings.worker_lease_seconds / 3,  # lambi LLM call ke dauran bhi lease zinda
     )
+    email = (
+        EmailSender(SmtpConfig(settings.smtp_host or "", settings.smtp_port, settings.smtp_username,
+                               settings.smtp_password.get_secret_value() if settings.smtp_password else None, settings.smtp_security, settings.smtp_from or ""))
+        if settings.email_enabled else None
+    )
+    try:
+        webhook = (
+            WebhookSender(settings.delivery_webhook_url or "", settings.delivery_webhook_secret.get_secret_value(), allow_insecure_localhost=settings.delivery_allow_insecure_localhost)
+            if settings.webhook_enabled and settings.delivery_webhook_secret else None
+        )
+    except ValueError as exc:
+        log.error("Webhook delivery is not configured correctly: %s", exc)
+        sys.exit(2)
+    log.info("delivery ready", extra={"email": email is not None, "webhook": webhook is not None})
     stop = threading.Event()
+    pump = DeliveryPump(DbDeliveryStore(sessions), email=email, webhook=webhook, lease_seconds=settings.delivery_lease_seconds, poll_seconds=settings.delivery_poll_seconds)
+    threading.Thread(target=pump.run_forever, args=(stop,), name="aiw-delivery", daemon=True).start()  # sirf approved rows bhejta hai
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, lambda *_: stop.set())  # Ctrl+C par maujooda task khatam kar ke band
     log.info("manager handler ready (research, data analysis, and writing with QA run for real; other agents are still simulated)")
