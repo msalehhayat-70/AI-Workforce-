@@ -78,3 +78,7 @@ LangGraph checkpointer apni tables khud banata hai. Schema changes Alembic migra
 - `CLAIM_DELIVERY`: sirf `status='approved' AND delivery_status='queued' AND deliver_after <= now()`, `SKIP LOCKED`, `attempts+1`, lease.
 - `FAIL_STALE`: `sending` + lease khatam = `failed` "not known whether delivered". Khud dobara nahi bheja jata (double mail ka khatra); user `Send again` dabata hai.
 - `MARK_FAILED(retry_in_seconds)`: retry_in diya ho to `queued` + backoff, NULL ho to final `failed`.
+
+## Reports (Day 18)
+
+`reports` table (format pdf/docx, path, version) abhi **istemal nahi hoti**: report `GET /tasks/{id}/report` par saved `tasks` aur `task_steps` se on demand banti hai aur kuch store nahi hota. Table is liye rakhi gayi hai ke agar baad mein versioned/stored reports chahiye hon to migration ke baghair jagah ho.

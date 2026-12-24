@@ -209,3 +209,9 @@ Pehle `cd backend && alembic upgrade head` (migration 0003). Delivery band rehti
 Email ke liye `AIW_SMTP_HOST`, `AIW_SMTP_PORT`, `AIW_SMTP_SECURITY` (starttls/ssl/none), `AIW_SMTP_USERNAME`, `AIW_SMTP_PASSWORD`, `AIW_SMTP_FROM`. Gmail mein app password chahiye. Webhook ke liye `AIW_DELIVERY_WEBHOOK_URL` (https) aur `AIW_DELIVERY_WEBHOOK_SECRET` (kam az kam 16 characters). Development mein `http://localhost` ke liye `AIW_DELIVERY_ALLOW_INSECURE_LOCALHOST=true`. Password/secret sirf `.env` mein, Git mein kabhi nahi. `.env` badalne ke baad backend aur worker dono restart karein.
 
 Asli check: ek task banayen, "Email it to me" chunen, task khatam hone par **Approvals** kholen, message parhen, **Approve and send** dabayen. Status Queued, phir Sent ho. Reject karne par kuch nahi jata.
+
+## Reports (Day 18)
+
+`pip install -r requirements.txt` dobara chalayen (naye packages: `reportlab`, `python-docx`) aur backend restart karein. Koi migration nahi. PDF mein Latin/Greek/Cyrillic ke liye DejaVu font chahiye: Linux par `sudo apt install fonts-dejavu-core`; Windows/Mac par font folders khud dhoondhe jate hain, warna `AIW_REPORT_FONT_DIR` mein `DejaVuSans.ttf`, `DejaVuSans-Bold.ttf`, `DejaVuSansMono.ttf` wala folder dein. Urdu/Arabic/Chinese ke liye Word report download karein.
+
+Check: ek task khatam hone dein, task page par **Download PDF** aur **Download Word** dabayen. Dono files khulni chahiye aur request, sources aur numbers dikhane chahiye.

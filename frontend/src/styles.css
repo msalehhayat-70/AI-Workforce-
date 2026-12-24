@@ -1119,3 +1119,8 @@ a.button { text-decoration: none; display: inline-flex; align-items: center; }
 .choice input { width: 20px; height: 20px; accent-color: var(--primary); }
 .choice:has(input:focus-visible) { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: var(--radius-sm); }
 .approval-banner a { font-weight: 600; }
+
+/* Day 18: report */
+.report-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.report-actions .button { min-height: 44px; }
+.report-done { margin: 12px 0 0; color: var(--ok); font-weight: 600; overflow-wrap: anywhere; }

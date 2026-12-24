@@ -129,3 +129,9 @@ Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/repor
 - `POST /approvals/{id}/resend` -> sirf approved + failed par; warna `409 APPROVAL_NOT_RESENDABLE`.
 - Dusre user ki approval har jagah `404 APPROVAL_NOT_FOUND`. Task `waiting_approval` mein rehta hai jab tak faisla na ho.
 - Webhook receiver ke liye: header `X-AIW-Signature: sha256=<HMAC-SHA256(secret, timestamp + "." + body)>`, `X-AIW-Timestamp`, `X-AIW-Event-Id` (approval id, duplicate pehchanne ke liye). `app.delivery.senders.verify_signature` 5 minute se purane timestamp ko rad karta hai.
+
+### Report download (Day 18)
+
+- `GET /tasks/{id}/report?format=pdf|docx` (default pdf). Jawab seedhi file hai: `Content-Type` application/pdf ya Word, `Content-Disposition: attachment; filename="<slug>-<YYYYMMDD>.<ext>"`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
+- `409 REPORT_NOT_READY` jab tak task `completed`, `needs_review` ya `waiting_approval` na ho. `404` dusre user ke task par. `422 REPORT_FORMAT_INVALID` agar format pdf/docx na ho.
+- Report har dafa saved result se banti hai; koi file disk par nahi rakhi jati.

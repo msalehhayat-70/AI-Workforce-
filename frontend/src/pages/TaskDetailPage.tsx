@@ -6,8 +6,10 @@ import { cancelTask, getTask, getTaskEvents, type TaskDetail, type TaskEvent } f
 import { openTaskStream } from "../api/stream";
 import { LiveBadge, LivePanel } from "../components/LivePanel";
 import { PlanPanel } from "../components/PlanPanel";
+import { ReportPanel } from "../components/ReportPanel";
 import { RetryPanel } from "../components/RetryPanel";
 import { StatusChip } from "../components/StatusChip";
+import { canDownloadReport } from "../lib/report";
 import { canRetry } from "../lib/retry";
 import { Link } from "../lib/router";
 import { startLive, type LiveState } from "../lib/live";
@@ -204,6 +206,7 @@ export function TaskDetailPage({ id }: { id: string }) {
         </dl>
       </section>
 
+      {canDownloadReport(t.status) && <ReportPanel taskId={t.id} simulated={t.result?.["demo"] === true || t.steps.some((s) => s.output?.["simulated"] === true)} />}
       <LivePanel steps={t.steps} plan={t.plan} events={events} taskStatus={t.status} live={live} finished={finished} simulated={(s) => (typeof s.output?.["simulated"] === "boolean" ? s.output["simulated"] === true : t.result?.["demo"] === true)} />
       {t.result && (
         <section className="panel">

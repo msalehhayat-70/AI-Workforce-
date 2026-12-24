@@ -73,6 +73,8 @@ flowchart TB
 21. **Approval teen jagah enforce hoti hai (Day 17).** (a) claim SQL sirf approved rows uthati hai, (b) sender sirf claim ki hui row bhejta hai, (c) database ka CHECK `ck_approvals_delivery_needs_approval`. Code mein ghalti bhi ho jaye to database pending/rejected row ko queue hone nahi deta.
 22. **Naamaloom nateeja chhupaya nahi jata (Day 17).** Bhejte waqt worker mar jaye to kisi ko nahi pata mail gayi ya nahi. Row `failed` ho jati hai ("not known whether delivered") aur user `Send again` ka faisla karta hai. Khamoshi se dobara bhejna double mail ban sakta hai.
 23. **Webhook URL operator ka config hai, user ka input nahi (Day 17).** User ka diya URL server se call karwana SSRF hai. URL `.env` mein, sirf https (dev mein localhost http), credentials nahi, redirect follow nahi, har request HMAC + timestamp se signed. Email aur webhook dono apne Python code (`smtplib`, `urllib`) mein; n8n use nahi hota.
+24. **Report on demand, store kuch nahi (Day 18).** `app/reports/`. Report saved result se click par banti hai: kabhi purani nahi, disk par kuch nahi, koi file path nahi jo attack ho. Ek neutral `ReportDoc` (blocks) se PDF (reportlab) aur Word (python-docx) dono draw hote hain, isliye dono hamesha ek hi baat kehte hain.
+25. **Jo dikhaya nahi ja sakta, wo bataya jata hai (Day 18).** PDF mein Arabic/Urdu/Chinese draw nahi hote (shaping nahi). Unhein '?' bana kar report ke aakhir mein note likha jata hai; Word file asal text rakhti hai. Kala dibba chupke se chhaapna jhoot ke barabar hai.
 
 ## 4. LLM provider recommendation
 
