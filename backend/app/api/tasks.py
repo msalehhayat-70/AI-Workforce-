@@ -2,7 +2,9 @@ import uuid
 from functools import lru_cache
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query
+from typing import Literal
+
+from fastapi import APIRouter, Depends, Header, Query, Response
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from starlette.background import BackgroundTask
@@ -14,6 +16,7 @@ from app.core.errors import AppError
 from app.db.models import Task, User
 from app.db.session import get_db, get_sessionmaker
 from app.schemas.task import RetryRequest, EventList, EventOut, FileRef, StepOut, TaskCreate, TaskDetail, TaskList, TaskOut, TaskStatus
+from app.reports import service as report_service
 from app.services import file_service, task_service
 from app.streaming.limiter import StreamLimiter
 from app.streaming.sse import parse_last_event_id, stream_task
@@ -58,6 +61,22 @@ def list_tasks(
 @router.get("/{task_id}", response_model=TaskDetail)
 def get_task(task_id: uuid.UUID, user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> TaskDetail:
     return _detail(db, task_service.get_task(db, user.id, task_id))
+
+
+@router.get("/{task_id}/report")
+def download_report(
+    task_id: uuid.UUID,
+    format: Literal["pdf", "docx"] = "pdf",
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Khatam ya tayyar task ka report (PDF ya Word). Saved natije se on demand banta hai; dusre ka task 404, tayyar na ho to 409."""
+    body, filename, media = report_service.generate(db, user.id, task_id, format)
+    return Response(content=body, media_type=media, headers={
+        "Content-Disposition": f'attachment; filename="{filename}"',  # filename sirf [a-z0-9-] se banta hai (slug), header injection nahi
+        "Cache-Control": "no-store",
+        "X-Content-Type-Options": "nosniff",
+    })
 
 
 @router.post("/{task_id}/cancel", response_model=TaskDetail)
