@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.16.0, Day 16 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **Five specialist agents are real now: Research, Data Analyst, Content Writer + QA, SEO and Developer.** **A task no longer loses its work:** if a worker dies halfway the next worker resumes (finished steps are kept, the plan is not made again), and a failed task can be retried from the failed step with a higher budget. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but a step is real only for an agent that is built and configured (the Developer needs a real model key, because there is nothing honest it can do offline); every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v0.19.0, Day 19 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **Five specialist agents are real now: Research, Data Analyst, Content Writer + QA, SEO and Developer.** **Nothing leaves the system without your approval:** you can choose to have a finished result emailed or posted to a webhook, but it first waits in an Approvals inbox where you read the exact message and approve or reject it; only an approved result is sent, by our own Python code (no external automation tool). **Every finished task can be downloaded as a formatted PDF or Word report** (request, each agent's work, sources, numbers; simulated parts are labelled). **The dashboard is finished:** an Overview with your last 30 days, a Usage page (spend per day, per agent and per model), a Memory page for notes you keep, and five task templates that fill the New task form. **A task no longer loses its work:** if a worker dies halfway the next worker resumes (finished steps are kept, the plan is not made again), and a failed task can be retried from the failed step with a higher budget. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but a step is real only for an agent that is built and configured (the Developer needs a real model key, because there is nothing honest it can do offline); every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -27,11 +27,14 @@ A multi-agent system where a **Manager agent** turns a business task into a plan
 17. [The Data Analyst in detail](#the-data-analyst-in-detail)
 18. [SEO and Developer in detail](#seo-and-developer-in-detail)
 19. [Reliability in detail](#reliability-in-detail)
-20. [Testing](#testing)
-21. [Design decisions](#design-decisions)
-22. [Roadmap](#roadmap)
-23. [Documentation](#documentation)
-24. [Troubleshooting](#troubleshooting)
+20. [Approvals and delivery in detail](#approvals-and-delivery-in-detail)
+21. [Reports in detail](#reports-in-detail)
+22. [Dashboard in detail](#dashboard-in-detail)
+23. [Testing](#testing)
+24. [Design decisions](#design-decisions)
+25. [Roadmap](#roadmap)
+26. [Documentation](#documentation)
+27. [Troubleshooting](#troubleshooting)
 
 ---
 
@@ -62,7 +65,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.16.0)
+### Built and tested (v0.19.0)
 
 | Area | What exists |
 |---|---|
@@ -83,11 +86,16 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Resume after a crash** | If a worker dies mid-task, the next worker loads the saved plan, keeps every step that already finished (with its output), puts the interrupted ones back to pending, and runs only what is left. The plan is not made again, so no second planning call is paid for. The activity list says "Resuming: 1 of 3 steps already finished, 2 left to run." |
 | **Retry from the failed step** | On a failed task the page shows "Retry this task": how many steps are kept, and a budget field. `POST /tasks/{id}/retry` puts the task back in the queue with a fresh round of attempts; the budget can only be kept or raised, and what was already spent still counts, so a retry can never cost more than the budget you set. |
 | **Developer agent** | A real model writes up to 6 small files (simple relative paths, allowed extensions, 40,000 characters each). **Code checks them and never runs them:** Python with `ast`, JSON, HTML tag balance, CSS braces, JavaScript with `node --check` when node exists, TypeScript by bracket balance only. A failure gets one repair round with the errors shown to the model; if it still fails the result says "needs your review" and the file shows "Syntax error". Not-checkable files (Markdown, SQL) say "Not checked", never "OK". |
+| **Approvals + delivery** | When creating a task you can choose "email it to me" or "send it to my webhook" (only the channels the server has configured are offered). A finished result then waits as a pending approval instead of being sent. The Approvals page shows the exact subject, recipient and body; **Approve and send** queues it, **Don't send** discards it. A worker thread sends only approved rows (SMTP, or an HMAC-signed webhook), retries up to 3 times with backoff, and shows Sent or Failed with a safe reason and a **Send again** button. Three independent guards enforce "no approval, no send" (see [Approvals and delivery in detail](#approvals-and-delivery-in-detail)) |
+| **PDF and Word reports** | On a finished task (also one waiting for approval) the page shows **Download PDF** and **Download Word**. The report is built from the saved result when you click: title, status, cost, request, goal, then one section per agent in plan order (research findings and sources, the written draft, data tables and key numbers, the SEO audit, code with a syntax-check note). Simulated steps are labelled "Simulated" with a warning on the first page. Nothing is stored on disk; the same task always gives the same report (see [Reports in detail](#reports-in-detail)) |
+| **Overview and Usage** | The home page shows your last 30 days: money spent, tasks, average cost per task, approvals waiting for you, your five latest tasks, and the system status. The **Usage** page adds a 7, 30 or 90 day range, a daily spend chart (with a table view), and spend per agent and per model. Only real AI calls are counted; simulated steps cost nothing (see [Dashboard in detail](#dashboard-in-detail)) |
+| **Memory** | A page for short notes about how you like things done (a preference or a note, up to 50 notes of 500 characters). You can read and delete every one. **Agents do not read them yet**; the page says so |
+| **Task templates** | Five starters on the New task page (SEO audit, market research, data report, blog post, small code task) that fill the request and a sensible budget. If you already wrote something, it asks before replacing it. Overview links open the form with a template chosen |
 | **Demo result** | Steps of agents that are not built yet are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
 ### Planned (not built yet)
 
-Budgets and resume-after-crash (16), approval inbox and built-in delivery by email and signed webhook (17), PDF/DOCX reports (18), dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+ dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
 
 ---
 
@@ -197,7 +205,7 @@ If you cancel while the worker is running, the worker's next heartbeat is reject
 | Worker | Plain Python process | Pluggable handler; logic is dependency-free so it is testable without a database |
 | LLM gateway | Own small Python layer, `httpx` | Provider interface, retry, budget guard, cost log. Providers: fake, Gemini, Anthropic |
 | Orchestration (planned) | LangGraph | Shared state, parallel steps, pause and resume |
-| Delivery (planned) | Own Python code (`smtplib`, `httpx`) | After approval: email and an HMAC-signed webhook. No external automation tool (n8n was dropped) |
+| Delivery | Own Python code (standard-library `smtplib` and `urllib`) | After approval: email and an HMAC-signed webhook. No external automation tool (n8n was dropped) |
 | Tooling | pytest, `node --test` | Browser checks (Playwright) were used during development but are not in the repo yet; see [Testing](#testing) |
 
 ---
@@ -216,7 +224,7 @@ ai-workforce/
 │   │   ├── main.py             App factory, middleware, routers
 │   │   ├── core/               config, logging, errors, tokens, passwords
 │   │   ├── db/                 models, session, SQL-file runner
-│   │   ├── api/                health, auth, tasks, dependencies
+│   │   ├── api/                health, auth, tasks (+ report download), files, approvals, dependencies
 │   │   ├── schemas/            Pydantic models (auth, task)
 │   │   ├── services/           Business logic (auth_service, task_service)
 │   │   ├── llm/                gateway, providers/, pricing, sql, store, factory, check
@@ -226,6 +234,10 @@ ai-workforce/
 │   │   ├── agents/             research, writer (Content writer + revision loop), qa (QA reviewer), router (picks the agent for a step)
 │   │   ├── data/               table (safe CSV parser), profile (types, stats), insights (facts, charts), disk, sql, store
 │   │   ├── search/             providers (fake, Tavily), http, models, errors
+│   │   ├── usage/              sql (per-user totals, by day/model/agent), summary (zero-filled days, shares)
+│   │   ├── memory/             rules (clean and cap notes), sql (capped insert with a per-user lock)
+│   │   ├── reports/            blocks (neutral model + cleaning), build (task to blocks), pdf (reportlab), word (python-docx), service
+│   │   ├── delivery/           sql (approval + queue statements), message (deliverable, validation), senders (SMTP, signed webhook), pump, store
 │   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
 │   └── tests/
 └── frontend/
@@ -234,7 +246,7 @@ ai-workforce/
     │   ├── auth/               AuthContext
     │   ├── components/         AppShell, Roster, StatusChip, PlanPanel, LivePanel (agent graph + timeline), ThemeToggle, Logo
     │   ├── lib/                router, theme, polling, sse (parser), live (reconnect logic), graph, timeline, task status and plan helpers
-    │   └── pages/              Auth, Overview, NewTask, History, TaskDetail
+    │   └── pages/              Auth, Overview, NewTask (+ templates), History, TaskDetail, Approvals, Usage, Memory
     └── tests/
 ```
 
@@ -326,6 +338,12 @@ All settings come from environment variables (or `backend/.env`), prefixed `AIW_
 | `AIW_SEARCH_RESULTS_PER_QUERY` / `AIW_SEARCH_TIMEOUT_SECONDS` | `5` / `20` | Results per search query and per-request timeout |
 | `AIW_UPLOAD_DIR` | `./uploads` | Where uploaded CSV files are stored. The API and the worker must both see this folder |
 | `AIW_MAX_UPLOAD_BYTES` / `AIW_MAX_UNATTACHED_FILES` | `2000000` / `5` | Largest CSV, and how many unused uploads one user may hold |
+| `AIW_SMTP_HOST` / `_PORT` / `_SECURITY` | empty / `587` / `starttls` | Email delivery. Security is `starttls`, `ssl` or `none`. Email is offered in the UI only when host and `AIW_SMTP_FROM` are set |
+| `AIW_SMTP_USERNAME` / `AIW_SMTP_PASSWORD` / `AIW_SMTP_FROM` | empty | SMTP login (the password is a secret value) and the From address, e.g. `AI Workforce <noreply@yourdomain.com>` |
+| `AIW_DELIVERY_WEBHOOK_URL` / `AIW_DELIVERY_WEBHOOK_SECRET` | empty | Webhook delivery. The URL is set **only here** (never taken from a user), must be https, and the secret needs at least 16 characters; it signs every request |
+| `AIW_DELIVERY_ALLOW_INSECURE_LOCALHOST` | `false` | Development only: allow `http://localhost` as the webhook URL |
+| `AIW_DELIVERY_LEASE_SECONDS` / `AIW_DELIVERY_POLL_SECONDS` | `120` / `2` | How long a send may take before it is treated as interrupted, and how often the worker looks for approved items |
+| `AIW_REPORT_FONT_DIR` | empty | Optional folder with `DejaVuSans.ttf`, `DejaVuSans-Bold.ttf` and `DejaVuSansMono.ttf` for PDFs. Without it, the usual system font folders are searched; with no DejaVu font found, PDFs fall back to Helvetica (Latin letters only)
 
 Never commit a real `.env`. API keys must only ever live in your local `.env`. You can check provider, key, model and price without the database using `python -m app.llm`.
 
@@ -345,11 +363,22 @@ Base path `/api/v1`. Interactive docs at `/docs` while the backend runs. Full de
 | GET | `/auth/me` | Current user |
 | POST | `/files` | Upload a CSV as JSON `{filename, content}`; returns id, rows and column types (`201`) |
 | DELETE | `/files/{id}` | Remove an unused upload (`409` if a task uses it) |
-| POST | `/tasks` | Create a task (`202 Accepted`); optional `file_id` attaches an upload |
+| POST | `/tasks` | Create a task (`202 Accepted`); optional `file_id` attaches an upload, optional `delivery` (`{channel: "email", to}` or `{channel: "webhook"}`; `422 DELIVERY_NOT_CONFIGURED` if the server does not offer it) |
 | GET | `/tasks` | List own tasks: `status`, `q`, `page`, `page_size` |
 | GET | `/tasks/{id}` | Task detail: plan, steps, result and AI `usage` (calls, tokens, cost) |
 | GET | `/tasks/{id}/events` | Activity log, `?after=<id>` for new events only |
 | POST | `/tasks/{id}/cancel` | Cancel an unfinished task |
+| GET | `/tasks/{id}/report` | Download the report: `format=pdf` (default) or `docx`. `409 REPORT_NOT_READY` until the task has finished, `404` for another user's task, `422 REPORT_FORMAT_INVALID` for any other format
+| GET | `/usage/summary` | Your spend for the last `days` (1 to 90, default 30): totals, one row per day (empty days are zero), and the split by model and by agent, plus task counts by status |
+| GET | `/memories` | Your notes (newest first) with the limits |
+| POST | `/memories` | Save a note: `kind` is `preference` or `note`, `content` 1 to 500 characters. `409 MEMORY_LIMIT` at 50 notes, `422` for empty or too long |
+| DELETE | `/memories/{id}` | Delete one of your notes. `404` for another user's note |
+| GET | `/delivery/options` | Which delivery channels this server has configured (`email`, `webhook`) and your email for pre-filling |
+| GET | `/approvals` | Your approvals: `status=pending\|decided\|all`, `limit` |
+| GET | `/approvals/{id}` | One approval with the exact message |
+| POST | `/approvals/{id}/approve` | Approve: queues the delivery (`409 APPROVAL_ALREADY_DECIDED` if already decided) |
+| POST | `/approvals/{id}/reject` | Reject: nothing is ever sent |
+| POST | `/approvals/{id}/resend` | Send again after a failed delivery (`409 APPROVAL_NOT_RESENDABLE` otherwise) |
 
 Every error uses one shape: `{"error": {"code", "message", "request_id", "details?"}}`. Notable codes: `VALIDATION_ERROR` (422), `INVALID_CREDENTIALS` / `INVALID_TOKEN` (401), `EMAIL_TAKEN` (409), `TASK_NOT_FOUND` (404, also returned for other users' tasks), `TASK_ALREADY_FINISHED` (409), `TOO_MANY_ACTIVE_TASKS` (429).
 
@@ -419,6 +448,56 @@ Known limits: retry restarts from the failed steps, not from the middle of a ste
 
 ---
 
+## Approvals and delivery in detail
+
+**The rule: no approval, no send.** Sending an email or calling a webhook leaves the system and cannot be undone, so it never happens on its own.
+
+**Flow.** (1) On *New task* you may choose email or webhook; only channels configured on the server are shown. (2) The agents run as usual. When the task finishes and has something sendable, the handler puts a `deliverable` (title, body, sample flag) in the result. It is the last Content Writer draft, else the Data Analyst summary with key numbers, else the Research summary. (3) The queue completes the task with one fenced statement: if you chose delivery, the task goes to `waiting_approval` (not `completed`) and a pending row is created in `approvals` with the exact subject and body; if you chose nothing, or there is nothing to send, the task completes as before. (4) The Approvals page shows the message exactly as it will be sent. **Approve and send** marks it approved and queued; **Don't send** marks it rejected and nothing is ever queued. Either way the task becomes `completed`. (5) A delivery thread inside the worker claims approved, queued rows (`FOR UPDATE SKIP LOCKED`), sends, and records Sent or Failed.
+
+**Three independent guards.** (a) The claim SQL only selects rows with `status = 'approved'`. (b) The sender only sends the row it just claimed. (c) The database itself refuses a `delivery_status` other than `none` on any approval that is not approved (`ck_approvals_delivery_needs_approval`), so even a coding mistake cannot queue a pending or rejected row. All three were tested, and the third was tested by trying to break it.
+
+**Sending.** Email uses standard-library `smtplib` with STARTTLS, SSL or none, a timeout, and a login if configured. The recipient is validated twice (API and sender) with a strict pattern: one `@`, no spaces, no newlines, at most 254 characters. The subject has control characters removed and is capped at 150; the body is plain text with a short footer. A sample (simulated) result gets a `[Sample]` subject prefix and a banner at the top, so nobody mistakes demo data for a real analysis. The webhook URL comes from server configuration, **never from the user**, so a user cannot make the server call an address of their choosing (SSRF). It must be https (plain http only for localhost in development), must not contain credentials, and redirects are **not followed**. Each request carries `X-AIW-Timestamp`, `X-AIW-Event-Id` (the approval id, so a receiver can deduplicate) and `X-AIW-Signature: sha256=<HMAC-SHA256 of "timestamp.body">`. `app/delivery/senders.py` includes `verify_signature` for receivers; it also rejects timestamps older than 5 minutes (replay protection).
+
+**Failure and retries.** Network errors, SMTP 4xx and HTTP 5xx/429/408 are retried up to 3 attempts (30 s, then 2 min). A rejected login, a refused recipient, a 4xx answer or a redirect fails at once, because retrying cannot help. Error messages shown to you are written for people and never contain hosts or passwords.
+
+**If the worker dies while sending.** The lease expires, and the row is marked *Failed* with the honest message "not known whether this was delivered". It is **not** silently retried, because the mail may already have gone out and a retry would send it twice. You decide: **Send again** resets it for one more try. Delivery is therefore never silently duplicated.
+
+**Limits, stated openly.** No per-user rate cap on deliveries yet (Day 20). One recipient per task. The email body is plain text (no HTML). Rejecting an approval cannot be undone from the UI. Approving does not wait for the send; the page polls and shows Queued, Sending, then Sent or Failed.
+
+---
+
+## Reports in detail
+
+**What you get.** `GET /tasks/{id}/report?format=pdf|docx` returns a file built from the task's saved data: the task row (title, request, status, dates, plan goal, result) and its steps (agent, status, output). Nothing is written to disk and the `reports` table is not used; the report is built when you ask, so it can never be stale, never needs cleaning up, and has no file path that could be attacked. The trade-off is a little CPU per download (well under a second for normal tasks).
+
+**Layers.** `app/reports/build.py` turns task data into neutral blocks (heading, paragraph, bullets, table, code, note, key-value pairs). `pdf.py` (reportlab) and `word.py` (python-docx) only draw those blocks, so both formats always say the same thing. `service.py` is the only part that touches the database: it checks ownership (another user's task is a plain 404) and that the task is `completed`, `needs_review` or `waiting_approval`, otherwise `409 REPORT_NOT_READY`.
+
+**What each agent contributes.** Research: summary, findings with their source ids, what could not be confirmed, a sources table. Written draft: the Markdown draft (headings, bullets, numbered lists, code blocks, links as text), the QA result, and a warning if QA did not pass. Data Analyst: file, rows, summary, insights, the numbers calculated in code, and each chart as a data table. SEO: score, issues with fixes, suggestions. Developer: a warning that the code was never run, each file with its syntax-check result and the code. A failed or skipped step says so with its reason. Steps follow the plan order, not storage order.
+
+**Honesty about simulated content.** If any step is simulated, the first page carries a warning, the subtitle reads "Simulated sample report", and each simulated step is headed "(Simulated)" with a note that no real agent ran.
+
+**Safety.** All text is treated as untrusted. It is cleaned (control characters that would corrupt a Word file, and invisible bidi override characters that can make text read backwards, are removed), capped (20,000 characters per block, 30 table rows, 250 code lines per file, 600 blocks, 400,000 characters in all, with a visible "shortened" note), and drawn as text only: HTML-looking input such as `<script>` or `<b>` appears literally in the file, never as markup. The download carries `Content-Disposition: attachment`, `Cache-Control: no-store` and `X-Content-Type-Options: nosniff`, and the file name comes from a slug of the title limited to `a-z0-9-` plus the date, so it cannot carry a path or a header injection. The browser ignores a server file name that is not plain.
+
+**Languages and fonts, stated openly.** PDFs use DejaVu Sans when it is installed (Latin, Greek and Cyrillic work). Arabic, Urdu and Chinese cannot be shown in the PDF (the library does not shape those scripts): such characters become "?" and the report ends with a note saying so. **The Word file keeps the original text**, so use Word for those languages. Without any DejaVu font the PDF falls back to Helvetica (Latin-1 only); the Docker image on Day 21 will install the font.
+
+**Limits.** Charts are tables, not pictures. Page numbers are "Page N" without a total. No cover page, table of contents or custom branding yet. Reports are not versioned. One request builds one file in the web process; a per-user limit on report downloads comes with Day 20.
+
+---
+
+## Dashboard in detail
+
+**Usage numbers.** `GET /usage/summary?days=30` adds up the `llm_usage` rows of your own tasks (the same rows the budget guard writes, one per successful AI call). The window is whole UTC days, counting today, so `days=7` is today and the six days before. Days with no spend come back as zero so the chart has no gaps. Spend is split by model and by agent (a call with no step is listed as "Other"); each share is a percentage of the total. Tasks are counted by status for the same window. Everything is filtered by `tasks.user_id`, so you can never see another user's numbers.
+
+**What it does not show.** Search credits (Tavily) are not in the budget or in these numbers. Simulated runs use no AI and so show as zero. Money is shown in US dollars with the rounding the gateway already uses (6 decimals stored, 2 shown).
+
+**Memory.** Notes are plain text: control characters and invisible direction-override characters are removed, line breaks are tidied, and the text is capped at 500 characters. Up to 50 notes per user. The cap is enforced in the database: a per-user lock is taken before the capped insert, so eight simultaneous requests at a limit of three still leave exactly three (checked on real Postgres; without the lock all eight got in). The page is honest that **agents do not read notes yet**; wiring them into the Manager's prompt (fenced as untrusted data) is a separate, deliberate step.
+
+**Templates.** Templates live in the frontend only (`lib/templates.ts`), so they need no server call and cannot fail. Choosing one fills the request and the budget; it never submits. An edited template counts as your own text, so the form asks before replacing it. An unknown `?template=` value is ignored.
+
+**Overview.** Each panel loads on its own: if the usage request fails you still see your recent tasks and the system status, with a plain error and a Try again button on the failed part.
+
+---
+
 ## Testing
 
 | Suite | Command | Needs |
@@ -427,7 +506,7 @@ Known limits: retry restarts from the failed steps, not from the middle of a ste
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 118 tests |
+| Frontend unit tests | `cd frontend && npm test` | 146 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -444,7 +523,10 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Live updates**: 27 backend tests drive the stream generator with a fake database, a fake clock and no network: message format, delivery order, no duplicates, a late-committed lower event id still delivered, the status/steps update sent only when it changes, one extra round after the task finishes so the last event is not lost, quiet-time keep-alive, the connection-length limit, a database error ending the stream cleanly without leaking details, client cancellation not being swallowed, and the per-user stream limit including a double release. Breaking each of those rules on purpose made tests fail. The stream SQL ran against PostgreSQL 16 (18 checks), including the real race that motivated it: two connections write events, the later id commits first, and a plain `id > last` poll would lose the other event; plus 200+ events inside the re-read window, which exposed an ordering bug that was fixed. 36 frontend tests cover the SSE parser (messages split at every possible byte, CRLF, comments), the reconnect logic (resume id, backoff, fall back to polling after repeated failures, a server error not counting as healthy, a stream that closes empty counting as a failure, stop), the graph layout (parallel columns, longest-path levels, cycles, unknown dependencies) and the timeline (overlap, running bars growing, skipped markers). Two real bugs were found by these tests and fixed: a stream that closed without sending anything was never counted as a failure, and the page grew wider than the phone screen when the graph was wide. **Not tested here:** the `/stream` route itself (FastAPI is not installed in the authoring environment, so the route, its auth dependency and the thread-pool database call have only been type-checked by reading), and a real browser against the real backend.
 - **SEO and Developer**: 57 syntax-check tests (including: the checker never executes code, unsafe paths such as `../x.py`, `.env` and absolute paths are refused, node is used for JavaScript with a bracket-scanner fallback), 25 agent tests with a scripted fake model (repair round, `needs_review`, dropped files, fenced prompts) and 21 audit tests. 14 backend mutants were caught; two survivors were equivalent (a second check that rejects the same paths).
 - **Reliability (Day 16)**: 38 checks of the new SQL on a real PostgreSQL 16 (claim and expiry with `attempt_base`, retry rules and a 4-way retry race with exactly one winner, fenced step reset, migration 0002 up, down and up again), and 22 Python tests of the resume logic and the executor, handler and worker changes. 10 SQL mutants and 10 Python mutants were each caught.
-- **Frontend**: 272 browser checks in real Chromium against a mock API (112 for the existing pages, 38 for Day 13, 64 for Day 14, 30 for Day 16 (retry: panel text, budget rules, success, 409, 429, network failure, phone, dark, focus) and 28 for Day 15: issue groups, score meter, suggested listing, code boxes that scroll inside themselves, code shown as text with nothing executed, failed files, light/dark/375px phone). Day 14 had: CSV picker, refusals, replace/remove/leave cleanup, attach on create, the analysis panel, chart geometry and tooltips by mouse and keyboard, table view, phone and dark mode. Day 13: stream opens and closes with the task, graph appears with the plan, parallel work shows within 2.5 s instead of waiting for the 3 s poll, timeline overlap, the final event is not lost, leaving the page closes the stream, the server cutting the connection and the client resuming with the last event id without duplicates, a failing stream showing Reconnecting and recovering, the polling fallback in a browser without streaming, phone layout). The mock API follows the backend's contract, and the original 112 cover: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
+- **Approvals and delivery (Day 17)**: 52 checks of the new SQL on a real PostgreSQL 16 (completion with or without approval, the stale-worker fence, every way the database refuses a send without approval, a 6-way approve/reject race with exactly one winner, 4 workers claiming 6 rows with each claimed once, retry and final-failure states, the stale-lease rule, resend rules, ownership on every read and write, migration 0003 up, down and up). 9 SQL mutants: 7 caught; 2 survived and are explained (the guard against queuing a pending row is also enforced by the database CHECK, and `SKIP LOCKED` versus a plain row lock only differs under real contention). 61 Python tests run the **real senders against a local SMTP server and a local HTTP server** (login, refused recipient, 4xx/5xx mapping, header-injection attempt, signature verify, tamper, wrong secret, replay, redirect refusal, URL rules), plus the delivery pump with fakes and the handler's deliverable. 20 mutants in the Python code, all caught (3 first survivors exposed weak tests, which were then strengthened).
+- **Reports (Day 18)**: 18 Python tests build **real PDF and DOCX files and read them back** (pdfplumber for PDF, python-docx for Word): content in both formats, simulated labelling, failed steps, plan order, hostile text shown literally (`<script>`, `&amp;`, `</para>`), control and bidi characters removed without crashing, Greek and Cyrillic in the PDF, Urdu and Chinese replaced in the PDF but kept in Word, a 200,000-word task capped and fast, 400 lines of code with a 400-character line, empty and malformed input, table caps, safe file names. 14 mutants in the report code, all caught. The generated Word file was also opened and converted by LibreOffice, and PDF pages were rendered to images and checked by eye. 3 frontend unit tests and 21 browser checks (real downloads in Chromium: names, bytes unchanged, one request per click, double-click guard, server and network errors, 409, another user's 404, a hostile file name, phone and keyboard).
+- **Dashboard (Day 19)**: 18 Python tests (usage shaping with zero-filled days, shares, clamping and bad numbers; memory text cleaning and limits) and 14 frontend unit tests. The SQL ran on **real Postgres 16**: 12 checks (own data only, window edges, by model and agent ordering, task counts, cap, per-user cap, deleting another user's note does nothing) plus a race test of 8 simultaneous inserts at a limit of 3. 13 Python mutants and 10 frontend mutants, all caught except one that changes nothing. 56 browser checks: no refetch loop on Overview, range switching asks the server once, rapid clicks keep the last choice, empty and error states, notes added, double-clicked, deleted, at the limit, list failure, another user sees none, hostile text shown literally, template prefill and confirmation, 44 px targets and no sideways scroll on a 375 px phone, dark mode.
+- **Frontend**: 382 browser checks in real Chromium against a mock API (112 for the existing pages, 56 for Day 19, 38 for Day 13, 64 for Day 14, 21 for Day 18, 33 for Day 17 (delivery form, inbox, approve, reject, failure and resend, double decision, other user, HTML shown as text, long message, keyboard and 44 px targets, dark mode, 375 px phone), 30 for Day 16 (retry: panel text, budget rules, success, 409, 429, network failure, phone, dark, focus) and 28 for Day 15: issue groups, score meter, suggested listing, code boxes that scroll inside themselves, code shown as text with nothing executed, failed files, light/dark/375px phone). Day 14 had: CSV picker, refusals, replace/remove/leave cleanup, attach on create, the analysis panel, chart geometry and tooltips by mouse and keyboard, table view, phone and dark mode. Day 13: stream opens and closes with the task, graph appears with the plan, parallel work shows within 2.5 s instead of waiting for the 3 s poll, timeline overlap, the final event is not lost, leaving the page closes the stream, the server cutting the connection and the client resuming with the last event id without duplicates, a failing stream showing Reconnecting and recovering, the polling fallback in a browser without streaming, phone layout). The mock API follows the backend's contract, and the original 112 cover: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
 ---
@@ -623,6 +705,16 @@ Known limits: the SEO audit is static (no page speed, no ranking, no live crawl)
 
 25. **Never reset the fencing token.** A retry starts a fresh round of tries with `attempt_base`, not by setting `attempts` back to 0, so a slow old worker can never collide with a new attempt.
 26. **Resume instead of re-plan.** A saved, valid plan is trusted and reused; finished steps are kept. This saves money and time, and a retry that raises the budget continues the work instead of starting again.
+27. **Approval is enforced in three places, one of them the database.** A rule that only application code follows can be broken by a future bug; a CHECK constraint cannot. The query, the sender and the constraint each independently refuse to send an unapproved row.
+28. **Unknown outcome is reported, not guessed.** If a worker dies while sending, nobody can know whether the mail went out. The row becomes Failed with that exact message and the user chooses to resend. At-least-once with a human decision beats silent duplicates.
+29. **The webhook address is operator configuration, not user input.** Letting users type a URL the server calls is a server-side request forgery hole. The URL is in `.env`, https only, no credentials, no redirects, and every request is HMAC-signed with a timestamp.
+30. **Delivery without n8n.** The 30 lines that matter (SMTP and a signed POST) are easier to test, secure and explain than an external automation tool, which would also be one more service to run and trust with the result text.
+31. **Build the report when asked, store nothing.** A stored file can go stale, fill the disk and needs a safe path; a report built from the saved result cannot. If versioned history is ever needed, the `reports` table is there for it.
+32. **One neutral model, two drawers.** PDF and Word are drawn from the same list of blocks, so they cannot disagree, and adding a third format (say Markdown) means writing one drawer.
+33. **Say what cannot be shown.** A PDF that silently prints black boxes for Urdu is worse than one that says "these characters need the Word version". Unsupported characters become "?" and the report says so.
+34. **Per-user numbers come from existing rows.** Usage reads `llm_usage`, which the gateway already writes for every call, instead of keeping a second counter that could drift.
+35. **Keep a cap in the database, not in the UI.** The 50-note limit is a locked, capped insert, so two tabs or a script cannot go past it.
+36. **Say what is not wired yet.** Memory notes are stored and shown, but agents do not read them; the page says so instead of implying a feature that is not there.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -648,9 +740,9 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 14 | Data Analyst: upload, analysis, charts | Done |
 | 15 | SEO and Developer agents | Done |
 | 16 | Reliability: budget, retry from step, resume | Done |
-| 17 | Approvals and built-in delivery (email, signed webhook) | Planned |
-| 18 | Reports: PDF and DOCX | Planned |
-| 19 | Dashboard polish: usage, memory, templates | Planned |
+| 17 | Approvals and built-in delivery (email, signed webhook) | Done |
+| 18 | Reports: PDF and DOCX | Done |
+| 19 | Dashboard polish: usage, memory, templates | Done |
 | 20 | Hardening: security tests, rate limiting | Planned |
 | 21 | Release: Docker, CI, deploy, demo script | Planned |
 
@@ -679,6 +771,17 @@ Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DE
 | `python -m app.llm` says NOT CONFIGURED | Follow the message: a real provider needs `AIW_LLM_MODEL`, a key and an `AIW_LLM_PRICES` entry for that model |
 | Task fails with "reached its budget limit" | The task spent its budget (default $0.50). Open the task and use **Retry this task** with a higher budget: finished steps are kept |
 | Worker crashes with `column "attempt_base" does not exist` (or the same error in the API) | Run `alembic upgrade head` (migration 0002 adds the column), then restart the API and the worker |
+| Task page waits at "Awaiting approval" | That is intended: open **Approvals**, read the message, and approve or reject it. Nothing is sent before that |
+| The delivery options do not appear on New task | Neither email nor webhook is configured. Set `AIW_SMTP_HOST` and `AIW_SMTP_FROM`, or `AIW_DELIVERY_WEBHOOK_URL` and `AIW_DELIVERY_WEBHOOK_SECRET`, in `.env` and restart the backend and the worker |
+| Approved but stays Queued | The worker is not running (the delivery thread lives inside it), or it has no email/webhook configured, in which case the item turns Failed with "not set up on this server" |
+| Worker crashes with `column "delivery" does not exist` | Run `alembic upgrade head` (migration 0003 adds the delivery columns) |
+| Delivery says Failed: "rejected our login" | Wrong `AIW_SMTP_USERNAME` or `AIW_SMTP_PASSWORD` (Gmail needs an app password). Fix `.env`, restart the worker, then press **Send again** |
+| Download buttons are missing on a task | Reports are offered once the task is Completed, Needs review or Awaiting approval. A queued, running, failed or cancelled task has none (a failed task offers Retry) |
+| Report download fails with "Could not create the report" | Check the backend log. The usual cause is a missing library: run `pip install -r requirements.txt` (adds `reportlab` and `python-docx`) and restart the backend |
+| PDF shows "?" where text should be, with a note at the end | Those characters (Arabic, Urdu, Chinese) cannot be drawn in a PDF. Download the Word version, which keeps the original text |
+| PDF has accents or Cyrillic/Greek letters missing or as "?" | The server has no DejaVu font. Install it (`apt install fonts-dejavu-core`) or point `AIW_REPORT_FONT_DIR` at a folder containing `DejaVuSans.ttf`, `DejaVuSans-Bold.ttf` and `DejaVuSansMono.ttf` |
+| Usage shows $0.00 | Only real AI calls are counted. Tasks run with the `fake` provider or simulated steps cost nothing |
+| Usage or Overview says it could not load | The backend must be updated and restarted (new `/usage/summary` route); no migration is needed |
 | Overview says database "Not responding" | `docker compose up -d db`, then `alembic upgrade head` |
 | Task page says "Updating every few seconds" instead of Live | Streaming failed six times in a row (or the browser cannot stream). Usual cause: a proxy buffering the response. Behind nginx add `proxy_buffering off;` (the server also sends `X-Accel-Buffering: no`). The page still works by polling |
 | Live stream returns 429 | One user already has 5 streams open (several tabs). Close some or raise `AIW_MAX_STREAMS_PER_USER` |

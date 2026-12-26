@@ -7,14 +7,10 @@ import { DeliverySection } from "../components/DeliverySection";
 import { checkDelivery, deliveryCreateError, type DeliveryChoice } from "../lib/approvals";
 import { navigate } from "../lib/router";
 
+import { needsConfirm, templateFromSearch, TEMPLATES, type Template } from "../lib/templates";
+
 const MIN = 10;
 const MAX = 5000;
-const TEMPLATES = [
-  { label: "Competitor research", text: "Research the top three competitors of a small online shoe store in Pakistan and summarise their pricing and positioning." },
-  { label: "Blog post", text: "Write a 600-word blog post about how small businesses can use AI to answer customer questions." },
-  { label: "SEO audit", text: "Audit the SEO of my homepage and list the five most important fixes, with keyword suggestions." },
-];
-
 function describeUpload(err: unknown): string {
   if (!(err instanceof ApiError)) return "Could not upload the file. Try again.";
   if (err.code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";
@@ -34,8 +30,11 @@ function describe(err: unknown): string {
 
 export function NewTaskPage() {
   const ids = { request: useId(), budget: useId(), file: useId() };
-  const [request, setRequest] = useState("");
-  const [budget, setBudget] = useState("0.50");
+  const [startTemplate] = useState(() => templateFromSearch(window.location.search));
+  const [request, setRequest] = useState(startTemplate?.request ?? "");
+  const [budget, setBudget] = useState(startTemplate?.budget ?? "0.50");
+  const [applied, setApplied] = useState<Template | undefined>(startTemplate);
+  const [pendingTemplate, setPendingTemplate] = useState<Template | null>(null);
   const [errors, setErrors] = useState<{ request?: string; budget?: string }>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -86,6 +85,21 @@ export function NewTaskPage() {
     if (f) void deleteFile(f.id).catch(() => undefined);
   }
 
+  function chooseTemplate(tpl: Template) {
+    if (needsConfirm(request, applied)) {
+      setPendingTemplate(tpl);
+      return;
+    }
+    applyTemplate(tpl);
+  }
+  function applyTemplate(tpl: Template) {
+    setRequest(tpl.request);
+    setBudget(tpl.budget);
+    setApplied(tpl);
+    setPendingTemplate(null);
+    setErrors({});
+  }
+
   const length = request.trim().length;
 
   async function onSubmit(e: FormEvent) {
@@ -123,6 +137,39 @@ export function NewTaskPage() {
         Without them, and for the other agents, steps are simulated and labelled as such.
       </p>
 
+      <section className="starters" aria-labelledby="templates-title">
+        <h2 id="templates-title" className="starters-title">
+          Start from a template
+        </h2>
+        <ul className="starter-list">
+          {TEMPLATES.map((tpl) => (
+            <li key={tpl.id}>
+              <button
+                type="button"
+                className="starter-card"
+                aria-pressed={applied?.id === tpl.id}
+                onClick={() => chooseTemplate(tpl)}
+              >
+                <span className="starter-name">{tpl.title}</span>
+                <span className="starter-sum">{tpl.summary}</span>
+                <span className="starter-agents">{tpl.agents.join(", ")}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {pendingTemplate && (
+          <div className="starter-confirm" role="alert">
+            <span>Replace what you have written with the “{pendingTemplate.title}” template?</span>
+            <button type="button" className="button button-primary" onClick={() => applyTemplate(pendingTemplate)}>
+              Replace
+            </button>
+            <button type="button" className="button button-quiet" onClick={() => setPendingTemplate(null)}>
+              Keep mine
+            </button>
+          </div>
+        )}
+      </section>
+
       <form className="task-form" onSubmit={onSubmit} noValidate>
         {formError && (
           <p className="form-error" role="alert">
@@ -154,14 +201,6 @@ export function NewTaskPage() {
               {request.length} / {MAX}
             </span>
           </div>
-        </div>
-
-        <div className="templates" role="group" aria-label="Start from an example">
-          {TEMPLATES.map((t) => (
-            <button key={t.label} type="button" className="button button-quiet" onClick={() => setRequest(t.text)}>
-              {t.label}
-            </button>
-          ))}
         </div>
 
         <div className="field">

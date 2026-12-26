@@ -6,9 +6,11 @@ import { Link, navigate, usePath } from "./lib/router";
 import { ApprovalsPage } from "./pages/ApprovalsPage";
 import { AuthPage } from "./pages/AuthPage";
 import { HistoryPage } from "./pages/HistoryPage";
+import { MemoryPage } from "./pages/MemoryPage";
 import { NewTaskPage } from "./pages/NewTaskPage";
 import { OverviewPage } from "./pages/OverviewPage";
 import { TaskDetailPage } from "./pages/TaskDetailPage";
+import { UsagePage } from "./pages/UsagePage";
 
 const TASK_PATH = /^\/tasks\/([0-9a-f-]{36})$/i;
 
@@ -17,6 +19,8 @@ function routeFor(path: string, user: import("./api/types").User) {
   if (path === "/tasks/new") return <NewTaskPage />;
   if (path === "/tasks") return <HistoryPage />;
   if (path === "/approvals") return <ApprovalsPage />;
+  if (path === "/usage") return <UsagePage />;
+  if (path === "/memory") return <MemoryPage />;
   const m = TASK_PATH.exec(path);
   if (m) return <TaskDetailPage key={m[1]} id={m[1]!} />;
   return <NotFound />;

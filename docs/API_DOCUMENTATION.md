@@ -135,3 +135,10 @@ Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/repor
 - `GET /tasks/{id}/report?format=pdf|docx` (default pdf). Jawab seedhi file hai: `Content-Type` application/pdf ya Word, `Content-Disposition: attachment; filename="<slug>-<YYYYMMDD>.<ext>"`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
 - `409 REPORT_NOT_READY` jab tak task `completed`, `needs_review` ya `waiting_approval` na ho. `404` dusre user ke task par. `422 REPORT_FORMAT_INVALID` agar format pdf/docx na ho.
 - Report har dafa saved result se banti hai; koi file disk par nahi rakhi jati.
+
+### Usage aur Memory (Day 19)
+
+- `GET /usage/summary?days=1..90` (default 30): `totals` (cost_usd, calls, tasks_with_usage, input_tokens, output_tokens), `by_day` (har din, khali din 0), `by_model`, `by_agent` (share = percent), `tasks` (total, by_status). Sirf apna data.
+- `GET /memories`: `items` (naye pehle), `limit` (50), `max_content` (500), `kinds`.
+- `POST /memories` `{kind: "preference"|"note", content}`: `201`. `422 MEMORY_INVALID` / `MEMORY_TOO_LONG`, `409 MEMORY_LIMIT`.
+- `DELETE /memories/{id}`: `204`; dusre user ka note `404 MEMORY_NOT_FOUND`.

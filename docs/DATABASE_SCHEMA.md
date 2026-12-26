@@ -82,3 +82,7 @@ LangGraph checkpointer apni tables khud banata hai. Schema changes Alembic migra
 ## Reports (Day 18)
 
 `reports` table (format pdf/docx, path, version) abhi **istemal nahi hoti**: report `GET /tasks/{id}/report` par saved `tasks` aur `task_steps` se on demand banti hai aur kuch store nahi hota. Table is liye rakhi gayi hai ke agar baad mein versioned/stored reports chahiye hon to migration ke baghair jagah ho.
+
+## Usage aur memory (Day 19)
+
+Koi nayi table ya migration nahi. Usage `llm_usage` (+ `tasks.user_id`, `task_steps.agent`) se roz/model/agent ke hisaab se jama hota hai. `memories` table ab istemal hoti hai: `kind` (preference/note), `content` (500 tak), cap 50 per user. Cap `pg_advisory_xact_lock` + capped INSERT se lagti hai, taake ek saath kai requests bhi cap na tod sakein. `memories.source_task_id` abhi hamesha NULL hai (agents notes nahi likhte).

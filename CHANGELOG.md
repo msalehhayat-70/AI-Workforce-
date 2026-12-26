@@ -1,5 +1,64 @@
 # Changelog
 
+## [0.19.0] - 2026-12-20
+### Added (backend)
+- `GET /usage/summary?days=1..90`: your totals, zero-filled daily series, split by model and by agent, task counts by status (`app/usage/`).
+- Memory notes: `GET/POST /memories`, `DELETE /memories/{id}` (`app/memory/`). Text cleaned and capped at 500 characters, 50 notes per user, enforced by a per-user advisory lock plus a capped insert. Another user's note is a 404.
+- Tests: `test_usage_summary.py`, `test_memory_rules.py`. Version 0.19.0. No migration (the `memories` table already existed).
+
+### Added (frontend)
+- **Overview** rebuilt: summary tiles, recent tasks, template links, system status, workforce. Each part loads and fails on its own.
+- **Usage** page: 7/30/90 day range, daily spend chart with table view, by agent and by model.
+- **Memory** page: add, list and delete notes; says agents do not read them yet.
+- **Task templates** on New task (five, plus `?template=` links). Replaces the three old example buttons.
+- Sidebar: Usage and Memory are live; Agents and Settings remain "Soon".
+
+### Fixed
+- Overview and Usage use the existing `page-head` layout class.
+
+### Verification
+- 617 Python tests runnable here pass, 13 Python and 10 frontend mutants caught (1 harmless equivalent), SQL checked on real Postgres 16 (12 checks and an 8-way race). 146 frontend unit tests, 382 browser checks.
+- **Not run here**: the two new routers through FastAPI and SQLAlchemy (not installable in the authoring environment), `npm run build`.
+
+## [0.18.0] - 2026-12-19
+### Added (backend)
+- **PDF and Word reports**: `GET /tasks/{id}/report?format=pdf|docx`. `app/reports/`: `blocks.py` (neutral model, `clean_text`, caps, `slug`), `build.py` (task data to blocks; per-agent sections; Markdown subset; simulated labelling), `pdf.py` (reportlab, DejaVu fonts, unsupported glyphs replaced and noted), `word.py` (python-docx, footer page numbers, shaded notes, monospace code), `service.py` (ownership, readiness, build, render).
+- Errors: `409 REPORT_NOT_READY`, `422 REPORT_FORMAT_INVALID`, `404` for another user's task. Headers: `Content-Disposition: attachment`, `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`.
+- `requirements.txt`: `reportlab`, `python-docx`. Optional `AIW_REPORT_FONT_DIR`. Version 0.18.0.
+- Tests: `tests/test_reports.py` (18 tests on real PDF and DOCX output).
+
+### Added (frontend)
+- **Report panel** on finished tasks: Download PDF and Download Word (authorised fetch, blob download, busy state, plain errors), `lib/report.ts` (readiness, safe file name, messages) with tests.
+
+### Not changed on purpose
+- The `reports` table is unused: reports are built on demand and nothing is stored.
+
+### Verification
+- 599 Python tests runnable here pass (18 new), 14 report mutants caught, a generated Word file opened and converted by LibreOffice, PDF pages checked by eye. 132 frontend unit tests, 326 browser checks.
+- **Not run here**: the download route and `service.generate` through FastAPI and SQLAlchemy (not installable in the authoring environment), Microsoft Word itself, other PDF viewers, `npm run build`.
+
+## [0.17.0] - 2026-12-18
+### Added (backend)
+- **Approvals and delivery, in Python (no n8n)**. Migration 0003: `tasks.delivery` (jsonb), and on `approvals`: `delivery_status` (none, queued, sending, sent, failed), `delivery_attempts`, `deliver_after`, `locked_until`, `delivered_at`, `delivery_error`; checks `ck_approvals_delivery_status`, `ck_approvals_delivery_attempts` and **`ck_approvals_delivery_needs_approval`**; unique `(task_id, action_type)`; a partial index for the delivery queue.
+- `app/delivery/sql.py`: `COMPLETE_WITH_APPROVAL` (fenced: task goes to `waiting_approval` plus a pending approval, or `completed`), `LIST_APPROVALS`, `GET_APPROVAL`, `DECIDE`, `RESEND`, `CLAIM_DELIVERY` (`SKIP LOCKED`, approved rows only), `FAIL_STALE`, `MARK_SENT`, `MARK_FAILED`.
+- `app/delivery/message.py` (pure): `validate_email`, `clean_subject`, `pick_deliverable`, `build_payload`, `email_text`. `senders.py`: `EmailSender` (smtplib), `WebhookSender` (urllib, no redirects, HMAC headers), `verify_signature`. `pump.py`: `DeliveryPump` (claim, send, mark, backoff, 3 attempts). `store.py`: `DbDeliveryStore`.
+- API: `GET /delivery/options`, `GET /approvals`, `GET /approvals/{id}`, `POST /approvals/{id}/approve|reject|resend`. `POST /tasks` takes an optional `delivery` and answers `422 DELIVERY_NOT_CONFIGURED` for a channel the server does not offer. `TaskOut.delivery`.
+- Handler: the result carries a `deliverable`; `DbQueue.complete` turns it into an approval when the user chose delivery. The executor's `RunSummary` now exposes step outputs.
+- Settings: `AIW_SMTP_*`, `AIW_DELIVERY_WEBHOOK_URL`, `AIW_DELIVERY_WEBHOOK_SECRET`, `AIW_DELIVERY_ALLOW_INSECURE_LOCALHOST`, `AIW_DELIVERY_LEASE_SECONDS`, `AIW_DELIVERY_POLL_SECONDS`. The worker starts a delivery thread.
+- ORM: `Task.delivery`, `Task.attempt_base`, the new `Approval` columns. The schema parity test now also reads migrations 0002 and later.
+- Tests: `test_delivery_message`, `test_delivery_senders` (real local SMTP and HTTP servers), `test_delivery_pump`, `test_delivery_handler`.
+
+### Added (frontend)
+- **Approvals page** (`/approvals`, now live in the sidebar): To review and Decided tabs, the exact message in a scrolling box, Approve and send, Don't send, delivery status with polling, Send again, sample banner.
+- **Delivery section** on New task (only configured channels), a banner on a task that is waiting for approval, `lib/approvals.ts` with parsers and tests.
+
+### Fixed
+- After an action on the Approvals page the refresh used to erase its error message at once; the message now stays.
+
+### Verification
+- 581 Python tests runnable here pass (61 new). 20 Python mutants caught. 52 SQL checks on a real PostgreSQL 16 plus 9 SQL mutants (7 caught, 2 survivors explained in the README). 129 frontend unit tests and 305 browser checks pass.
+- **Not run here**: the approvals routes, `DbQueue.complete` and `DbDeliveryStore` through SQLAlchemy and FastAPI (not installable in the authoring environment), a real SMTP provider, a real webhook receiver, Alembic itself, `npm run build`.
+
 ## [0.16.0] - 2026-12-17
 ### Added (backend)
 - **Resume**: `app/graph/resume.py` (pure `build_resume`), `app/graph/resume_store.py` (`DbResumeStore`), `RESET_STEPS` fenced SQL. A claimed task with a valid saved plan is not planned again; finished steps are kept, interrupted, failed and skipped ones run again. `run_plan(done=...)`, `RunSummary.resumed`, `task_resumed` event, `resumed_steps` in the result.

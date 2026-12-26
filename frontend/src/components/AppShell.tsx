@@ -6,12 +6,14 @@ import { Link, usePath } from "../lib/router";
 import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 
-const UPCOMING = ["Agents", "Usage", "Settings"];
+const UPCOMING = ["Agents", "Settings"];
 
 const LIVE = [
   { to: "/", label: "Overview", active: (p: string) => p === "/" },
   { to: "/tasks/new", label: "New task", active: (p: string) => p === "/tasks/new" },
   { to: "/approvals", label: "Approvals", active: (p: string) => p === "/approvals" },
+  { to: "/usage", label: "Usage", active: (p: string) => p === "/usage" },
+  { to: "/memory", label: "Memory", active: (p: string) => p === "/memory" },
   { to: "/tasks", label: "History", active: (p: string) => p === "/tasks" || (p.startsWith("/tasks/") && p !== "/tasks/new") },
 ];
 

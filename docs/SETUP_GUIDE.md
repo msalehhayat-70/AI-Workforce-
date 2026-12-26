@@ -215,3 +215,7 @@ Asli check: ek task banayen, "Email it to me" chunen, task khatam hone par **App
 `pip install -r requirements.txt` dobara chalayen (naye packages: `reportlab`, `python-docx`) aur backend restart karein. Koi migration nahi. PDF mein Latin/Greek/Cyrillic ke liye DejaVu font chahiye: Linux par `sudo apt install fonts-dejavu-core`; Windows/Mac par font folders khud dhoondhe jate hain, warna `AIW_REPORT_FONT_DIR` mein `DejaVuSans.ttf`, `DejaVuSans-Bold.ttf`, `DejaVuSansMono.ttf` wala folder dein. Urdu/Arabic/Chinese ke liye Word report download karein.
 
 Check: ek task khatam hone dein, task page par **Download PDF** aur **Download Word** dabayen. Dono files khulni chahiye aur request, sources aur numbers dikhane chahiye.
+
+## Dashboard (Day 19)
+
+Koi migration ya naya package nahi. Backend restart karein (naye routes `/usage/summary`, `/memories`). Check: Overview par tiles dikhen; **Usage** mein range badal kar dekhen (real AI key ke baghair sab $0.00 hoga, yeh theek hai); **Memory** mein note add/delete karen; New task par koi template dabayen.
