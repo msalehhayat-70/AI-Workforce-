@@ -77,6 +77,8 @@ flowchart TB
 25. **Jo dikhaya nahi ja sakta, wo bataya jata hai (Day 18).** PDF mein Arabic/Urdu/Chinese draw nahi hote (shaping nahi). Unhein '?' bana kar report ke aakhir mein note likha jata hai; Word file asal text rakhti hai. Kala dibba chupke se chhaapna jhoot ke barabar hai.
 26. **Usage purani rows se, cap database mein (Day 19).** `app/usage/`, `app/memory/`. Usage `llm_usage` se nikalta hai (koi doosra counter nahi jo bigad sake). Memory ki 50 notes ki hadd per-user lock + capped insert se lagti hai, UI par bharosa nahi. Memory abhi agents ko nahi di gayi, aur page yahi likhta hai.
 27. **Templates sirf frontend mein (Day 19).** Server call nahi, is liye fail nahi hote; sirf form bharte hain, bhejte nahi.
+28. **Hifazat darwaze par aur code padh kar (Day 20).** `app/security/`. Pure-ASGI middlewares (RateLimit, BodyLimit, OriginCheck, SecurityHeaders) FastAPI ke baghair test hote hain. Tarteeb bandhi hui hai: CORS rate limit se bahar (429 par bhi CORS headers), SecurityHeaders sab se bahar. Rate limit process ki memory mein hai: saada aur tez, magar sirf ek worker ke liye; kai workers par proxy par bhi limit lagani hogi.
+29. **Lock nahi, throttle (Day 20).** Per-email account lock hamlawar ko asli user bahar karne deta, is liye nahi; Argon2 ki lagat aur per-IP hadein kaafi hain. Static tests (`test_security_static.py`) har commit par eval, shell=True, f-string SQL, be-auth route aur secrets pakadte hain.
 
 ## 4. LLM provider recommendation
 

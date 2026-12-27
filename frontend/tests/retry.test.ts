@@ -48,7 +48,7 @@ test("budget input rules", () => {
 test("error messages are plain and specific", () => {
   assert.match(retryErrorMessage(409, "TASK_NOT_RETRYABLE"), /not failed any more/);
   assert.match(retryErrorMessage(429, "TOO_MANY_ACTIVE_TASKS"), /too many active tasks/);
-  assert.match(retryErrorMessage(429, "RATE_LIMITED"), /too many active tasks/);
+  assert.match(retryErrorMessage(429, "RATE_LIMITED"), /too often/);  // pehle ghalat taur par "active tasks" kehta tha
   assert.match(retryErrorMessage(422, "VALIDATION_ERROR"), /budget is not allowed/);
   assert.match(retryErrorMessage(500, "X"), /Could not retry/);
   assert.match(retryErrorMessage(0, ""), /Could not retry/);

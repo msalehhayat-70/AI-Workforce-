@@ -7,12 +7,14 @@ import { DeliverySection } from "../components/DeliverySection";
 import { checkDelivery, deliveryCreateError, type DeliveryChoice } from "../lib/approvals";
 import { navigate } from "../lib/router";
 
+import { isRateLimited, RATE_LIMITED_MESSAGE } from "../lib/errors";
 import { needsConfirm, templateFromSearch, TEMPLATES, type Template } from "../lib/templates";
 
 const MIN = 10;
 const MAX = 5000;
 function describeUpload(err: unknown): string {
   if (!(err instanceof ApiError)) return "Could not upload the file. Try again.";
+  if (isRateLimited(err.status, err.code)) return RATE_LIMITED_MESSAGE;
   if (err.code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";
   if (err.code === "TOO_MANY_FILES") return "You already have several uploaded files that no task uses. Create a task with one of them, or remove it, first.";
   if (err.code === "FILE_TOO_LARGE" || err.code === "FILE_TYPE_NOT_ALLOWED" || err.code === "FILE_INVALID") return err.message; // server ka saaf, user ke liye likha hua jawab
@@ -21,6 +23,7 @@ function describeUpload(err: unknown): string {
 
 function describe(err: unknown): string {
   if (!(err instanceof ApiError)) return "Something went wrong. Try again.";
+  if (isRateLimited(err.status, err.code)) return RATE_LIMITED_MESSAGE;
   if (err.code === "FILE_NOT_FOUND" || err.code === "FILE_IN_USE") return "The attached file is no longer available. Remove it and attach it again.";
   if (err.code === "TOO_MANY_ACTIVE_TASKS") return "You have too many active tasks. Finish or cancel one, then try again.";
   if (err.code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";

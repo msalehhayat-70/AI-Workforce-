@@ -1,5 +1,7 @@
 /** Usage summary: server ka data `unknown` maan kar jancha jata hai; chart ke liye shakal yahan banti hai. */
 import type { ChartSpec } from "./analysis";
+import { RATE_LIMITED_MESSAGE } from "./errors";
+
 
 export interface DayUsage { date: string; cost: number; calls: number }
 export interface ModelUsage { provider: string; model: string; cost: number; calls: number; inputTokens: number; outputTokens: number; share: number }
@@ -74,5 +76,6 @@ export function averagePerTask(u: Usage): number | null {
 
 export function usageErrorMessage(e: unknown): string {
   const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
+  if (code === "RATE_LIMITED") return RATE_LIMITED_MESSAGE;
   return code === "NETWORK_ERROR" ? "Cannot reach the server. Check your connection and try again." : "Could not load usage. Try again.";
 }

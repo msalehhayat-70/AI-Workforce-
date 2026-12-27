@@ -142,3 +142,10 @@ Baqi endpoints (`/input`, `/plan/approve`, `/retry`, `/events`, `/logs`, `/repor
 - `GET /memories`: `items` (naye pehle), `limit` (50), `max_content` (500), `kinds`.
 - `POST /memories` `{kind: "preference"|"note", content}`: `201`. `422 MEMORY_INVALID` / `MEMORY_TOO_LONG`, `409 MEMORY_LIMIT`.
 - `DELETE /memories/{id}`: `204`; dusre user ka note `404 MEMORY_NOT_FOUND`.
+
+### Rate limit aur safety jawab (Day 20)
+
+- `429 RATE_LIMITED` + `Retry-After: <seconds>`: ek IP ne hadd paar ki. Hadein: login 10/min aur 60/ghanta, register 5/ghanta, refresh 60/min, tasks (create, cancel, retry) 20/min, report 20/min, upload 20/min, memories 30/min, approvals 30/min, stream 60/min, health 120/min, baaqi sab 600/min.
+- `413 PAYLOAD_TOO_LARGE`: JSON body `AIW_MAX_BODY_BYTES` se bari. `400 BAD_REQUEST`: ghalat `Content-Length`.
+- `403 FORBIDDEN_ORIGIN`: `/auth/refresh` ya `/auth/logout` par Origin hamare frontend ka nahi.
+- Har jawab par security headers; CORS sirf GET, POST, DELETE, OPTIONS aur `Authorization`, `Content-Type`, `Accept`, `Last-Event-ID`, `X-Request-ID` headers.

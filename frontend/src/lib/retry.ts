@@ -1,3 +1,4 @@
+import { RATE_LIMITED_MESSAGE } from "./errors";
 /** "Retry from the failed step": kab dikhana hai, budget ka field kaise check hota hai. Server hi aakhri faisla karta hai. */
 export const MAX_BUDGET = 20;
 
@@ -33,6 +34,7 @@ export function checkBudgetInput(text: string, current: number): BudgetCheck {
 }
 
 export function retryErrorMessage(status: number, code: string): string {
+  if (code === "RATE_LIMITED") return RATE_LIMITED_MESSAGE;
   if (code === "TASK_NOT_RETRYABLE") return "This task is not failed any more, so it cannot be retried.";
   if (code === "TOO_MANY_ACTIVE_TASKS" || status === 429) return "You have too many active tasks. Finish or cancel one, then retry.";
   if (status === 422) return "That budget is not allowed. Check the amount and try again.";

@@ -219,3 +219,9 @@ Check: ek task khatam hone dein, task page par **Download PDF** aur **Download W
 ## Dashboard (Day 19)
 
 Koi migration ya naya package nahi. Backend restart karein (naye routes `/usage/summary`, `/memories`). Check: Overview par tiles dikhen; **Usage** mein range badal kar dekhen (real AI key ke baghair sab $0.00 hoga, yeh theek hai); **Memory** mein note add/delete karen; New task par koi template dabayen.
+
+## Hardening (Day 20)
+
+Koi migration ya naya package nahi. Backend restart karein. `.env` mein (zaroorat ho to): `AIW_TRUSTED_PROXY_COUNT` (reverse proxy ke peeche), `AIW_MAX_BODY_BYTES`. Tests ke liye `tests/conftest.py` rate limit band karta hai.
+
+Check: `pytest tests/test_ratelimit.py tests/test_security_middleware.py tests/test_security_static.py`. Backend chalta ho to `curl -i http://localhost:8000/api/v1/health` mein `x-content-type-options` aur `content-security-policy` dikhen, aur login ko 12 dafa ghalat password se bulayen: 11wi par `429` aur `Retry-After`. Poori fehrist `docs/SECURITY.md` mein.

@@ -134,3 +134,32 @@ test("sets JSON content type only when a body is sent", async () => {
   assert.equal(new Headers(calls[0]!.init.headers).get("Content-Type"), null);
   assert.equal(new Headers(calls[1]!.init.headers).get("Content-Type"), "application/json");
 });
+
+test("a 429 without our JSON body is still treated as rate limited", async () => {
+  mockFetch(() => new Response("slow down", { status: 429 }));
+  await assert.rejects(apiFetch("/x"), (e: unknown) => e instanceof ApiError && e.code === "RATE_LIMITED" && e.status === 429);
+});
+
+test("our own RATE_LIMITED body keeps its message and code", async () => {
+  mockFetch(() => json(429, { error: { code: "RATE_LIMITED", message: "Too many requests. Try again in 20 seconds.", request_id: "r1" } }));
+  await assert.rejects(apiFetch("/x"), (e: unknown) => e instanceof ApiError && e.code === "RATE_LIMITED" && /20 seconds/.test(e.message));
+});
+
+test("refresh being rate limited does NOT log the user out and keeps the token", async () => {
+  setAccessToken("tok1");
+  let expired = 0;
+  setSessionExpiredHandler(() => expired++);
+  mockFetch((c) => (c.url.endsWith("/auth/refresh") ? new Response("", { status: 429 }) : json(401, { error: { code: "INVALID_TOKEN", message: "x" } })));
+  await assert.rejects(apiFetch("/things"), (e: unknown) => e instanceof ApiError && e.code === "RATE_LIMITED");
+  assert.equal(expired, 0);
+  assert.equal(getAccessToken(), "tok1");
+});
+
+test("a normal refresh failure still logs the user out", async () => {
+  setAccessToken("tok1");
+  let expired = 0;
+  setSessionExpiredHandler(() => expired++);
+  mockFetch((c) => (c.url.endsWith("/auth/refresh") ? json(401, { error: { code: "INVALID_TOKEN", message: "x" } }) : json(401, { error: { code: "INVALID_TOKEN", message: "x" } })));
+  await assert.rejects(apiFetch("/things"));
+  assert.equal(expired, 1);
+});

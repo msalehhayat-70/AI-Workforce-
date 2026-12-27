@@ -1,4 +1,6 @@
 /** Memory notes: user apne notes likhta aur mitata hai. Agents abhi inhein nahi parhte (UI mein yahi likha hai). */
+import { RATE_LIMITED_MESSAGE } from "./errors";
+
 export type MemoryKind = "preference" | "note";
 export interface MemoryItem { id: string; kind: MemoryKind; content: string; createdAt: string }
 export interface MemoryList { items: MemoryItem[]; limit: number; maxContent: number }
@@ -38,6 +40,7 @@ export const atLimit = (count: number, limit: number): boolean => count >= limit
 export function memoryErrorMessage(e: unknown): string {
   const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
   switch (code) {
+    case "RATE_LIMITED": return RATE_LIMITED_MESSAGE;
     case "NETWORK_ERROR": return "Cannot reach the server. Check your connection and try again.";
     case "MEMORY_LIMIT": return "You have reached the note limit. Delete one first.";
     case "MEMORY_TOO_LONG": return "That note is too long.";

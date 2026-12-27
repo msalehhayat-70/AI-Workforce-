@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.20.0] - 2026-12-20
+### Added (backend)
+- `app/security/`: sliding-window `RateLimiter`, per-route `policy`, and pure-ASGI middlewares: `RateLimitMiddleware` (429 + `Retry-After`), `BodyLimitMiddleware` (413/400), `OriginCheckMiddleware` (403 on refresh/logout), `SecurityHeadersMiddleware`.
+- Settings: `AIW_RATE_LIMIT_ENABLED`, `AIW_TRUSTED_PROXY_COUNT`, `AIW_MAX_BODY_BYTES`. Production now refuses to start with `*`/`http://` CORS origins, insecure localhost webhook, or rate limiting off. `jwt_secret`, `database_url` and the webhook URL are redacted in `repr`.
+- `main.py`: middleware wired in a fixed order; CORS methods/headers are lists, not `*`; `expose_headers` for `Content-Disposition`, `Retry-After`, `X-Request-ID`; docs/redoc/openapi off in production. Version 0.20.0.
+- Tests: `test_ratelimit.py`, `test_security_middleware.py`, `test_security_static.py`, `asgi_harness.py`, `conftest.py` (turns rate limiting off for the existing API tests).
+- `docs/SECURITY.md`: controls, how each was verified, what is not covered, production checklist. `.env.example` updated.
+
+### Added (frontend)
+- One plain message for HTTP 429 on every page (`lib/errors.ts`); a bare 429 (proxy) is treated the same.
+- A rate-limited refresh no longer signs you out.
+- `tests/errors.test.ts`, `tests/security.test.ts` (7 static checks on the frontend code), and 4 new client tests.
+
+### Fixed
+- The retry panel reported any 429 as "too many active tasks"; a real rate limit now has its own message.
+
+### Verification
+- 678 Python tests runnable here pass (61 new). 41 mutants caught, 2 redundant-guard survivors. 160 frontend unit tests, 393 browser checks.
+- **Not run here**: the app through FastAPI (middleware order is checked by reading `main.py`), `npm run build`, `pip-audit`/`npm audit`, any load test or penetration test, and the existing API tests with the new `conftest.py` (they need FastAPI).
+
 ## [0.19.0] - 2026-12-20
 ### Added (backend)
 - `GET /usage/summary?days=1..90`: your totals, zero-filled daily series, split by model and by agent, task counts by status (`app/usage/`).

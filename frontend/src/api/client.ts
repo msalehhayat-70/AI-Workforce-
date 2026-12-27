@@ -45,6 +45,7 @@ export function resetClientForTests(): void {
   accessToken = null;
   onSessionExpired = null;
   refreshInFlight = null;
+  refreshRateLimited = false;
 }
 
 async function toApiError(res: Response): Promise<ApiError> {
@@ -57,7 +58,8 @@ async function toApiError(res: Response): Promise<ApiError> {
   } catch {
     // JSON nahi tha; neeche generic error
   }
-  return new ApiError(res.status, "UNKNOWN", res.statusText || "Request failed");
+  // Proxy ya server ka 429 hamare JSON ke baghair bhi aa sakta hai: phir bhi rate-limit hi samjho.
+  return new ApiError(res.status, res.status === 429 ? "RATE_LIMITED" : "UNKNOWN", res.statusText || "Request failed");
 }
 
 async function send(path: string, init: RequestInit): Promise<Response> {
@@ -73,11 +75,19 @@ async function send(path: string, init: RequestInit): Promise<Response> {
   }
 }
 
+/** Aakhri refresh 429 se fail hua? Tab user ka session theek hai, sirf bohat jaldi jaldi mang rahe the: logout nahi. */
+let refreshRateLimited = false;
+
 async function doRefresh(): Promise<TokenResponse | null> {
+  refreshRateLimited = false;
   let res: Response;
   try {
     res = await fetch(`${BASE}/auth/refresh`, { method: "POST", credentials: "include" });
   } catch {
+    return null;
+  }
+  if (res.status === 429) {
+    refreshRateLimited = true;
     return null;
   }
   if (!res.ok) {
@@ -111,6 +121,7 @@ export async function apiStream(path: string, init: RequestInit = {}): Promise<R
   if (res.status === 401) {
     const session = await refreshSession();
     if (session === null) {
+      if (refreshRateLimited) throw new ApiError(429, "RATE_LIMITED", "Too many requests");
       onSessionExpired?.();
       throw await toApiError(res);
     }
@@ -132,6 +143,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}, options:
   if (res.status === 401 && canRefresh) {
     const session = await refreshSession();
     if (session === null) {
+      if (refreshRateLimited) throw new ApiError(429, "RATE_LIMITED", "Too many requests");
       onSessionExpired?.();
       throw await toApiError(res);
     }

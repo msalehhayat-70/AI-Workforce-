@@ -7,6 +7,7 @@ import { Roster } from "../components/Roster";
 import { ThemeToggle } from "../components/ThemeToggle";
 import { clearFlash, peekFlash, setFlash } from "../lib/flash";
 import { Link, navigate } from "../lib/router";
+import { RATE_LIMITED_MESSAGE } from "../lib/errors";
 
 type Mode = "login" | "register";
 type Field = "name" | "email" | "password";
@@ -40,6 +41,8 @@ function describe(err: unknown, mode: Mode): { form?: string; fields?: FieldErro
       return { form: "The email or password is incorrect." };
     case "EMAIL_TAKEN":
       return { fields: { email: "An account with this email already exists." } };
+    case "RATE_LIMITED":
+      return { form: RATE_LIMITED_MESSAGE };
     case "NETWORK_ERROR":
       return { form: "Cannot reach the server. Check that the backend is running, then try again." };
     case "VALIDATION_ERROR": {

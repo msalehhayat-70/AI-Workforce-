@@ -1,3 +1,4 @@
+import { isRateLimited, RATE_LIMITED_MESSAGE } from "./errors";
 /** Approvals: server se aaya data `unknown` maan kar jancha jata hai. Yahan sirf parsing aur chhote faislay; UI alag. */
 export type Channel = "email" | "webhook";
 export type ApprovalStatus = "pending" | "approved" | "rejected";
@@ -87,6 +88,7 @@ export function deliveryLabel(a: Approval): string {
 export const needsPolling = (items: Approval[]): boolean => items.some((a) => a.status === "approved" && (a.deliveryStatus === "queued" || a.deliveryStatus === "sending"));
 
 export function approvalErrorMessage(status: number, code: string): string {
+  if (isRateLimited(status, code)) return RATE_LIMITED_MESSAGE;
   if (code === "APPROVAL_ALREADY_DECIDED" || status === 409) return "This was already decided. The list has been refreshed.";
   if (code === "APPROVAL_NOT_FOUND" || status === 404) return "This approval no longer exists.";
   if (code === "NETWORK_ERROR") return "Cannot reach the server. Check that the backend is running, then try again.";

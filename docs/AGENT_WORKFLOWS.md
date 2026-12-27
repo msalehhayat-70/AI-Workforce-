@@ -110,3 +110,5 @@ Agents aapas mein seedhi chat nahi karte. Sab **shared state** se hota hai.
 **Report (Day 18):** task khatam hone par (ya approval ke intezar mein) user PDF ya Word download kar sakta hai. Report plan ke order mein har agent ka kaam dikhati hai: research (findings, sources), content (draft, QA result), analyst (numbers, chart tables), SEO (score, issues), developer (code + warning ke chalaya nahi gaya). Simulated step ko "(Simulated)" likha jata hai aur pehle page par warning aati hai.
 
 **Memory (Day 19):** user ke notes (preference/note) `memories` mein rakhe jate hain aur sirf user ko dikhte hain. **Agents abhi in notes ko parhte nahi.** Agar baad mein Manager ke prompt mein shamil honge to woh untrusted data ke taur par fence honge. Templates sirf New task form bharte hain; kisi agent ko nahi chhoote.
+
+**Hardening (Day 20):** agents ya workflow mein koi tabdeeli nahi. Rate limit sirf API ke darwaze par lagti hai; worker aur agents us se bahar chalte hain.
