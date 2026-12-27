@@ -15,7 +15,7 @@ def test_production_refuses_dev_secret():
 
 
 def test_production_accepts_real_secret():
-    s = Settings(_env_file=None, environment="production", jwt_secret="a" * 48)
+    s = Settings(_env_file=None, environment="production", jwt_secret="a" * 48, cors_origins=["https://example.com"], delivery_allow_insecure_localhost=False, rate_limit_enabled=True)
     assert s.jwt_secret != DEV_JWT_SECRET
 
 

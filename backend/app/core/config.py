@@ -2,17 +2,21 @@
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import SecretStr, field_validator, model_validator
+from typing import Any, Iterator
+
+from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-secret-change-me-before-any-real-use-0123456789"
+# repr/print/log mein kabhi nahi dikhne wali fields (SecretStr nahi hain kyunke purane callers seedha str maangte hain).
+REDACTED_FIELDS = frozenset({"jwt_secret", "database_url", "delivery_webhook_url"})
 
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_prefix="AIW_", extra="ignore")
 
     app_name: str = "AI Virtual Workforce"
-    version: str = "0.19.0"
+    version: str = "0.20.0"
     environment: Literal["development", "test", "production"] = "development"
     log_level: str = "INFO"
     api_prefix: str = "/api/v1"
@@ -65,6 +69,15 @@ class Settings(BaseSettings):
     delivery_lease_seconds: int = 120
     delivery_poll_seconds: float = 2.0
 
+    # Hardening (Day 20)
+    rate_limit_enabled: bool = True
+    trusted_proxy_count: int = Field(default=0, ge=0, le=5)  # hamare apne reverse proxies ki tadad (X-Forwarded-For ke liye)
+    max_body_bytes: int = Field(default=1_000_000, ge=1_024)  # JSON request ki hadd; upload ki apni hadd hai
+
+    def __repr_args__(self) -> Iterator[tuple[str | None, Any]]:
+        for key, value in super().__repr_args__():
+            yield (key, "***" if key in REDACTED_FIELDS else value)
+
     @property
     def email_enabled(self) -> bool:
         return bool(self.smtp_host and self.smtp_from)
@@ -84,6 +97,13 @@ class Settings(BaseSettings):
     def _no_dev_secret_in_production(self) -> "Settings":
         if self.environment == "production" and self.jwt_secret == DEV_JWT_SECRET:
             raise ValueError("Production mein AIW_JWT_SECRET badalna zaroori hai")
+        if self.environment == "production":
+            if any(o.strip() == "*" or o.strip().startswith("http://") for o in self.cors_origins):
+                raise ValueError("Production mein AIW_CORS_ORIGINS sirf https:// origins hon (aur '*' nahi)")
+            if self.delivery_allow_insecure_localhost:
+                raise ValueError("Production mein AIW_DELIVERY_ALLOW_INSECURE_LOCALHOST band rakhein")
+            if not self.rate_limit_enabled:
+                raise ValueError("Production mein AIW_RATE_LIMIT_ENABLED band nahi ho sakta")
         return self
 
 
