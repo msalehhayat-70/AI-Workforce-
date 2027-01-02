@@ -35,13 +35,13 @@ Bahar se andar: `SecurityHeaders` -> `RequestID` -> `CORS` -> `OriginCheck` -> `
 
 ## 3. Jo abhi mehfooz NAHI hai (sach)
 
-1. **Rate limiter ek process ke andar hai.** Kai API workers ya replicas chalayen to har ek apni ginti rakhta hai (hadd multiply ho jati hai), aur restart par ginti saaf. Day 21 mein ek hi worker chalayen ya reverse proxy (nginx `limit_req`) par bhi wahi hadein lagayen. Is ka test yahan nahi ho sakta.
+1. **Rate limiter ek process ke andar hai.** Kai API workers ya replicas chalayen to har ek apni ginti rakhta hai (hadd multiply ho jati hai), aur restart par ginti saaf. Docker image mein `uvicorn` ek hi process chalata hai (default, `--workers` nahi), to compose mein ye theek hai. Kai replicas chalayen to reverse proxy (nginx `limit_req`) par bhi wahi hadein lagayen. Is ka test yahan nahi ho sakta.
 2. **Hadein IP par hain.** Ek office/NAT ke peeche kai user ek IP share karte hain; hadein kushada rakhi hain, magar band nahi. Per-user hadd nahi lagi.
 3. **Per-email login throttle ya account lock nahi.** Ek account par kai IPs se hamla sirf Argon2 ki lagat se dheema hota hai. Lock lagana hamlawar ko asli user ko bahar karne ka tareeqa de deta hai, is liye jaan boojh kar nahi lagaya.
 4. **Email verification, password reset aur MFA nahi hain.** Koi bhi email se register kar sakta hai (rate limit ke andar).
 5. **`jwt_secret` aur `database_url` `SecretStr` nahi, redacted `str` hain** (purane callers seedha `str` maangte hain). Repr/log mein nahi dikhte, magar code mein khulay `str` hain. Static test sirf itna dekhta hai ke wo redact fehrist mein hon.
-6. **Frontend par CSP aur security headers nahi.** Ye frontend ko serve karne wale server ka kaam hai (Day 21 nginx). Is ke baghair XSS ke khilaf sirf React ka escaping aur static tests hain.
-7. **SSE stream connections ka per-user cap nahi** (sirf 60 naye connections/min per IP).
+6. **Frontend CSP ab hai (Day 21, `frontend/nginx.conf`), magar sirf wahan jahan ye nginx lagta hai.** Policy: `script-src 'self'` (inline script nahi; theme wali script isi liye alag file `theme-init.js` mein gayi), `frame-ancestors 'none'`. `style-src` mein `'unsafe-inline'` hai kyunke React inline styles use karta hai. Wo kisi aur server par serve ho to wahan bhi yahi headers lagane honge. CSP asli Chromium mein test hui: nginx.conf ki headers ek chhote server se laga kar app chalayi (6 checks: theme file chali, login, `/api` proxy, report download, koi CSP violation nahi); purani inline script par wahi check fail hota hai. Asli nginx nahi chala, is liye pehli dafa browser console mein CSP errors zaroor dekhein.
+7. **SSE stream connections:** per-user cap hai (`AIW_MAX_STREAMS_PER_USER`, default 5, process ke andar) aur 60 naye connections/min per IP. Kai replicas par cap per-process rahega.
 8. **Dependency audit nahi hua** (`pip-audit`, `npm audit`): network nahi tha. Apne PC par chalayen.
 9. **Penetration test nahi hua.** Sab kuch automated tests aur code padhne par mabni hai.
 10. **FastAPI ke raste ki wiring** (`main.py` mein middleware lagana, `conftest.py`) yahan chali nahi (FastAPI install nahi tha). Middleware ka asli logic ASGI harness se test hua, aur lagne ki tarteeb static test se. Aap ke PC par `pytest` se pehli dafa poora chalega.
@@ -64,7 +64,8 @@ Asli check (backend chalta ho): `curl -i http://localhost:8000/api/v1/health` me
 - [ ] `AIW_CORS_ORIGINS` sirf apna `https://` frontend
 - [ ] Reverse proxy ke peeche ho to `AIW_TRUSTED_PROXY_COUNT` barabar proxies ki tadad (warna sab ek hi IP ginte jayenge)
 - [ ] Ek hi API worker, ya proxy par bhi rate limit
-- [ ] HTTPS har jagah; frontend par CSP header; nginx `client_max_body_size` 4m
-- [ ] `uvicorn --no-server-header`
-- [ ] `pip-audit` aur `npm audit` saaf
+- [x] Frontend par CSP aur nginx `client_max_body_size 4m`: `frontend/nginx.conf` mein hain (Day 21)
+- [ ] HTTPS har jagah (compose TLS nahi karta; docs/DEPLOYMENT.md point 2 aur 3)
+- [x] `uvicorn --no-server-header`: backend `Dockerfile` ke CMD mein hai (Day 21)
+- [ ] `pip-audit` aur `npm audit` saaf (CI ka `audit` job chalata hai, merge nahi rokta; natija khud dekhein)
 - [ ] `.env` Git mein nahi; API keys sirf server ke environment mein

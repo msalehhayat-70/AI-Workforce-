@@ -225,3 +225,13 @@ Koi migration ya naya package nahi. Backend restart karein (naye routes `/usage/
 Koi migration ya naya package nahi. Backend restart karein. `.env` mein (zaroorat ho to): `AIW_TRUSTED_PROXY_COUNT` (reverse proxy ke peeche), `AIW_MAX_BODY_BYTES`. Tests ke liye `tests/conftest.py` rate limit band karta hai.
 
 Check: `pytest tests/test_ratelimit.py tests/test_security_middleware.py tests/test_security_static.py`. Backend chalta ho to `curl -i http://localhost:8000/api/v1/health` mein `x-content-type-options` aur `content-security-policy` dikhen, aur login ko 12 dafa ghalat password se bulayen: 11wi par `429` aur `Retry-After`. Poori fehrist `docs/SECURITY.md` mein.
+
+## Docker se poora stack (Day 21)
+
+```bash
+cp .env.example .env          # phir AIW_JWT_SECRET bharein: python -c "import secrets; print(secrets.token_urlsafe(48))"
+docker compose --profile app up -d --build
+python scripts/demo.py        # sab OK dikhna chahiye
+```
+
+http://localhost:8080. Development ka purana tareeqa (`docker compose up -d db` + uvicorn + npm run dev) waise hi chalta hai. Production aur CI: `docs/DEPLOYMENT.md`. Naya package koi nahi; `httpx` ab runtime requirements mein hai.

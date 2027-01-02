@@ -79,6 +79,7 @@ flowchart TB
 27. **Templates sirf frontend mein (Day 19).** Server call nahi, is liye fail nahi hote; sirf form bharte hain, bhejte nahi.
 28. **Hifazat darwaze par aur code padh kar (Day 20).** `app/security/`. Pure-ASGI middlewares (RateLimit, BodyLimit, OriginCheck, SecurityHeaders) FastAPI ke baghair test hote hain. Tarteeb bandhi hui hai: CORS rate limit se bahar (429 par bhi CORS headers), SecurityHeaders sab se bahar. Rate limit process ki memory mein hai: saada aur tez, magar sirf ek worker ke liye; kai workers par proxy par bhi limit lagani hogi.
 29. **Lock nahi, throttle (Day 20).** Per-email account lock hamlawar ko asli user bahar karne deta, is liye nahi; Argon2 ki lagat aur per-IP hadein kaafi hain. Static tests (`test_security_static.py`) har commit par eval, shell=True, f-string SQL, be-auth route aur secrets pakadte hain.
+30. **Release (Day 21).** Do image (backend, frontend+nginx), ek compose file. nginx hi bahar ka akela darwaza hai: wo site serve karta hai aur `/api` aage bhejta hai, is liye browser ek hi origin se baat karta hai. API aur worker ek hi image hain (command alag), migrations ek alag one-shot service mein. Secrets sirf `.env` mein. Docker ke baghair bhi files ki ghaltiyan pakadne ke liye static tests hain; asli build CI mein hota hai.
 
 ## 4. LLM provider recommendation
 

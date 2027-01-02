@@ -1,5 +1,28 @@
 # Changelog
 
+## [1.0.0] - 2026-12-20
+### Added
+- `backend/Dockerfile` (python 3.12 slim, non-root user, `fonts-dejavu-core`, runtime packages only, `uvicorn --no-server-header`, one process) and `frontend/Dockerfile` (Node build, `nginx-unprivileged` serve).
+- `frontend/nginx.conf`: static site, `/api/` proxy with buffering off (SSE), `X-Forwarded-For` overwritten with the real peer, `client_max_body_size 4m`, CSP and security headers on every non-API location, long cache for hashed assets and none for `index.html`.
+- `docker-compose.yml`: `db` (unchanged, no profile) plus, behind `--profile app`, `migrate` (one-shot), `api`, `worker`, `web`. api and worker share one uploads volume; the API is not published, the database listens on 127.0.0.1 only; `AIW_TRUSTED_PROXY_COUNT=1`. Optional settings reach the containers from `.env` (`env_file`), never as empty values.
+- `.env.example` (repo root, for compose), `.github/workflows/ci.yml` (backend with Postgres incl. migration up/down/up, frontend test and build, docker config and build, non-blocking dependency audit; read-only permissions, no secrets, no `pull_request_target`).
+- `scripts/demo.py` (standard library only): register, login, task, wait, events, PDF and DOCX report, usage, approvals, logout; exit code 0 or 1.
+- `docs/DEPLOYMENT.md`, `docs/DEMO.md`. `tests/test_release_static.py` (23 tests) and 2 frontend tests (no inline script, CSP).
+
+### Fixed
+- `httpx` was listed only under "testing" in `requirements.txt` but the real LLM, search and webhook calls import it at run time. A production image built without test packages would have failed on the first real call. It is now a runtime dependency.
+- `index.html` had an inline theme script that the new CSP would block. It is now `public/theme-init.js`.
+- `docs/SECURITY.md` wrongly said there is no per-user cap on live streams (`AIW_MAX_STREAMS_PER_USER`, default 5, exists since Day 13).
+
+### Changed
+- Version 1.0.0 (backend `config.py`, frontend `package.json`, compose image tags).
+
+### Verification
+- 23 release static tests pass; mutation-checked. `docker compose --profile app config` run for real: valid with `.env`, clear error without, and `docker compose up -d db` needs no `.env`. `scripts/demo.py` 12/12 steps against the mock API (real PDF and DOCX bytes) and exit code 1 when the API is down.
+- The app was run in real Chromium under the exact headers parsed from `nginx.conf` (a small server standing in for nginx, `/api` forwarded to the mock API): theme script from its own file, sign-in, report download, no CSP violation, no console errors (6/6). The same check fails on the old inline script (Chromium blocks it).
+- 32 mutants of the release files (compose, Dockerfiles, nginx, CI, demo, versions) were all caught by the release tests.
+- **Not run here**: `docker build`, `docker compose up`, nginx itself, and the GitHub Actions workflow.
+
 ## [0.20.0] - 2026-12-20
 ### Added (backend)
 - `app/security/`: sliding-window `RateLimiter`, per-route `policy`, and pure-ASGI middlewares: `RateLimitMiddleware` (429 + `Retry-After`), `BodyLimitMiddleware` (413/400), `OriginCheckMiddleware` (403 on refresh/logout), `SecurityHeadersMiddleware`.

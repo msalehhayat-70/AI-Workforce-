@@ -24,6 +24,7 @@ Har "Day" ek chota kaam hai, calendar ki pabandi nahi. Test fail ho to agla day 
 | 18 | Reports | PDF, DOCX | Dono files khulen, content sahi |
 | 19 | Dashboard polish | Overview, usage, memory, templates | Mobile aur desktop check |
 | 20 | Hardening | Security tests, rate limit | Security checklist pass |
+| 21 | Release: Dockerfiles (backend, frontend+nginx), compose (`--profile app`), `.env.example`, CI workflow, `scripts/demo.py`, `docs/DEPLOYMENT.md`, `docs/DEMO.md`, frontend CSP. 23 release static tests, `docker compose config` asli, demo 12/12 mock par. Image build, `compose up`, nginx aur CI ka pehla run yahan nahi hue |
 | 21 | Release | Docker, CI, deploy, demo script | Saaf machine par guide se chale |
 
 ## Progress

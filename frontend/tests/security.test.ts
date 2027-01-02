@@ -48,3 +48,23 @@ test("server text is shown as text (React escapes it) and never turned into a UR
   assert.deepEqual(offenders(/window\.location\s*(\.href)?\s*=\s*(?!["'`]\/)/), []);
   assert.deepEqual(offenders(/href=\{[^}]*(\.url|\.link|\.href)\b[^}]*\}/), []);
 });
+
+test("index.html has no inline script, so the nginx CSP (script-src 'self') does not break the theme", () => {
+  const html = readFileSync(join(import.meta.dirname, "..", "index.html"), "utf8");
+  const tags = [...html.matchAll(/<script\b([^>]*)>/g)].map((m) => m[1]);
+  assert.ok(tags.length >= 1);
+  for (const attrs of tags) assert.match(attrs, /\bsrc=/, "an inline <script> would be blocked by the CSP");
+  assert.match(html, /src="\/theme-init\.js"/);
+  assert.ok(statSync(join(import.meta.dirname, "..", "public", "theme-init.js")).isFile());
+});
+
+test("nginx CSP forbids inline and eval scripts and framing", () => {
+  const conf = readFileSync(join(import.meta.dirname, "..", "nginx.conf"), "utf8");
+  const policies = [...conf.matchAll(/Content-Security-Policy "([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(policies.length >= 1);
+  for (const p of policies) {
+    assert.match(p, /script-src 'self'(;|$)/);
+    assert.match(p, /frame-ancestors 'none'/);
+    assert.doesNotMatch(p, /unsafe-eval/);
+  }
+});

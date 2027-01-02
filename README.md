@@ -2,7 +2,7 @@
 
 A multi-agent system where a **Manager agent** turns a business task into a plan, delegates the steps to **specialist agents**, has **QA** check the results, and delivers a verified report.
 
-> **Project status: v0.20.0, Day 20 of 21.** The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **Five specialist agents are real now: Research, Data Analyst, Content Writer + QA, SEO and Developer.** **Nothing leaves the system without your approval:** you can choose to have a finished result emailed or posted to a webhook, but it first waits in an Approvals inbox where you read the exact message and approve or reject it; only an approved result is sent, by our own Python code (no external automation tool). **Every finished task can be downloaded as a formatted PDF or Word report** (request, each agent's work, sources, numbers; simulated parts are labelled). **The API is hardened:** per-IP rate limits (login, register, uploads, reports and more) with a clear 429 message in the app, request-size limits, security headers, a cross-site check on the cookie endpoints, and automatic code checks that fail the tests if someone adds `eval`, string-built SQL or a route without login. [docs/SECURITY.md](docs/SECURITY.md) lists every control, how it was verified, and what is still not covered. **The dashboard is finished:** an Overview with your last 30 days, a Usage page (spend per day, per agent and per model), a Memory page for notes you keep, and five task templates that fill the New task form. **A task no longer loses its work:** if a worker dies halfway the next worker resumes (finished steps are kept, the plan is not made again), and a failed task can be retried from the failed step with a higher budget. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but a step is real only for an agent that is built and configured (the Developer needs a real model key, because there is nothing honest it can do offline); every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
+> **Project status: v1.0.0, Day 21 of 21.** The 21-day plan is complete. **The whole stack runs with one command** (`docker compose --profile app up -d --build`: Postgres, migrations, API, worker and an nginx-served frontend), CI runs the test suites, and a demo script walks the full flow. **What has not run yet:** the Docker images and the GitHub Actions workflow were never built or executed here (no Docker daemon), and the FastAPI/SQLAlchemy code from Days 10-21 has not run on the owner's machine; the first build is the first real test (see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)). The platform around the agents is built and tested: accounts, tasks, a Postgres-backed job queue, a worker, an LLM gateway with cost tracking, a dashboard, and now the **Manager**, which turns a request into a validated, saved plan. **The task page is now live:** a server-sent-events stream pushes status and activity the moment they happen, with an agent graph (who runs after whom, who is working right now) and a timeline (which agents ran in parallel). **Two specialist agents are built: Research** (web search, sources, a summary whose every claim cites a source) **and the Content Writer with an automatic QA review and a bounded revision loop.** **Five specialist agents are real now: Research, Data Analyst, Content Writer + QA, SEO and Developer.** **Nothing leaves the system without your approval:** you can choose to have a finished result emailed or posted to a webhook, but it first waits in an Approvals inbox where you read the exact message and approve or reject it; only an approved result is sent, by our own Python code (no external automation tool). **Every finished task can be downloaded as a formatted PDF or Word report** (request, each agent's work, sources, numbers; simulated parts are labelled). **The API is hardened:** per-IP rate limits (login, register, uploads, reports and more) with a clear 429 message in the app, request-size limits, security headers, a cross-site check on the cookie endpoints, and automatic code checks that fail the tests if someone adds `eval`, string-built SQL or a route without login. [docs/SECURITY.md](docs/SECURITY.md) lists every control, how it was verified, and what is still not covered. **The dashboard is finished:** an Overview with your last 30 days, a Usage page (spend per day, per agent and per model), a Memory page for notes you keep, and five task templates that fill the New task form. **A task no longer loses its work:** if a worker dies halfway the next worker resumes (finished steps are kept, the plan is not made again), and a failed task can be retried from the failed step with a higher budget. Today the worker plans the task, then **runs the plan as a graph** (steps whose dependencies are done start immediately, independent steps run in parallel, a failed step skips only what depends on it), but a step is real only for an agent that is built and configured (the Developer needs a real model key, because there is nothing honest it can do offline); every other step is a *simulation* with no AI behind it, so while any step is simulated the task finishes with a clearly labelled *demo* result and those steps show "Simulated", never "Done". With the default free providers (`fake` LLM and `fake` search) even the research step uses offline sample data and is labelled "Simulated" with a visible sample-data banner; real research needs a search key (Tavily) and a real LLM key. With the default free `fake` provider the plan comes from simple offline keyword rules and no AI model is used; with a real provider the model writes the plan and the code validates it. This README separates what exists from what is planned, so nothing here is oversold.
 
 ---
 
@@ -66,7 +66,7 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 
 ## What works today vs. what is planned
 
-### Built and tested (v0.20.0)
+### Built and tested (v1.0.0)
 
 | Area | What exists |
 |---|---|
@@ -95,9 +95,9 @@ The agent roster is already shown in the UI; the agents' logic is the next phase
 | **Hardening** | Rate limits per IP (login 10 a minute, register 5 an hour, uploads, reports, memory, approvals and a global cap), request-size limits, security headers on every response, an Origin check on refresh and logout, a stricter CORS list, API docs switched off in production, and production refusing to start with unsafe settings. In the app a rate limit shows one plain message and never logs you out (see [Hardening in detail](#hardening-in-detail)) |
 | **Demo result** | Steps of agents that are not built yet are run by a *simulated* runner (a short wait, no AI). The task completes with a result labelled "Demo result" and the UI marks the steps "Simulated" |
 
-### Planned (not built yet)
+### Beyond the 21-day plan (ideas, not built)
 
- dashboard polish (19), security hardening (20), Docker/CI/deploy (21). Details in the [roadmap](#roadmap).
+Per-user rate limits and a shared limiter (Redis) for several API replicas; email verification, password reset and MFA; a per-user cap on live streams across replicas; agents reading the saved memory notes; deleting orphaned uploads on a schedule; a real LangGraph port; a penetration test and the first CI dependency-audit triage.
 
 ---
 
@@ -218,9 +218,13 @@ If you cancel while the worker is running, the worker's next heartbeat is reject
 ai-workforce/
 ├── README.md
 ├── CHANGELOG.md
-├── docker-compose.yml          Postgres 16 for local development
+├── docker-compose.yml          `db` for development; `--profile app` adds migrate, api, worker, web
+├── .env.example                Settings for the Docker stack (copy to .env, never commit .env)
+├── .github/workflows/ci.yml    CI: backend (Postgres), frontend, docker build, dependency audit
+├── scripts/demo.py             End-to-end smoke/demo run against a running stack (standard library only)
 ├── docs/                       Architecture, workflows, schema, API, structure, roadmap, setup
 ├── backend/
+│   ├── Dockerfile              Python 3.12 slim, non-root, DejaVu fonts, no test packages
 │   ├── alembic/                Migrations (SQL-first: sql/0001_initial_up.sql / _down.sql)
 │   ├── app/
 │   │   ├── main.py             App factory, middleware, routers
@@ -244,6 +248,9 @@ ai-workforce/
 │   │   └── worker/             sql.py, runner.py, handlers.py (demo), queue.py, __main__.py
 │   └── tests/
 └── frontend/
+    ├── Dockerfile              Build in Node, serve with nginx-unprivileged
+    ├── nginx.conf              Static site, /api proxy (SSE-safe), CSP, 4 MB body limit
+    ├── public/theme-init.js    Theme set before first paint (a file, so the CSP can forbid inline scripts)
     ├── src/
     │   ├── api/                HTTP client (token handling, refresh), auth and task calls
     │   ├── auth/               AuthContext
@@ -261,7 +268,18 @@ More detail in [docs/PROJECT_STRUCTURE.md](docs/PROJECT_STRUCTURE.md).
 
 ### Prerequisites
 
-Git, Python 3.11+, Node.js 20+, Docker Desktop.
+Git, Docker Desktop. For the development setup below also Python 3.11+ and Node.js 20+.
+
+### Fastest: everything in Docker
+
+```bash
+cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste into .env as AIW_JWT_SECRET=
+docker compose --profile app up -d --build
+python scripts/demo.py                                          # optional: runs the whole flow and prints OK/FAIL per step
+```
+
+Open http://localhost:8080. The default AI provider is `fake`, so nothing costs money. Production, HTTPS, real AI keys and CI are in [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md); a 7-minute walkthrough for presenting it is in [docs/DEMO.md](docs/DEMO.md). The rest of this section is the development setup (hot reload, your own terminals).
 
 ### 1. Database
 
@@ -400,7 +418,7 @@ Every error uses one shape: `{"error": {"code", "message", "request_id", "detail
 - **Search safety**: `%` and `_` in search text are escaped, so they match literally.
 - **No internal details to users**: failed tasks show a generic message; the exception type goes to logs and event payloads, never to the user.
 
-Day 20 added rate limiting, size limits, security headers, an origin check and automatic code checks; see [Hardening in detail](#hardening-in-detail) and [docs/SECURITY.md](docs/SECURITY.md).
+Day 21 added a frontend CSP and an nginx body limit; Day 20 added rate limiting, size limits, security headers, an origin check and automatic code checks; see [Hardening in detail](#hardening-in-detail) and [docs/SECURITY.md](docs/SECURITY.md).
 
 ---
 
@@ -530,7 +548,7 @@ Known limits: retry restarts from the failed steps, not from the middle of a ste
 | Worker and LLM gateway logic (no database, no network) | included in `pytest` | Nothing |
 | Worker queue against Postgres | `pytest tests/test_worker_queue.py` | A **separate** test database and `AIW_TEST_DATABASE_URL` (see [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)); it never runs against your dev database |
 | Schema checks | see setup guide | 17 SQL checks, rolled back at the end |
-| Frontend unit tests | `cd frontend && npm test` | 160 tests |
+| Frontend unit tests | `cd frontend && npm test` | 162 tests |
 | Frontend type check and build | `npm run build` | |
 
 ### What has been verified, and how
@@ -551,6 +569,7 @@ Each day's changelog entry lists exactly what was run and what was not. In summa
 - **Reports (Day 18)**: 18 Python tests build **real PDF and DOCX files and read them back** (pdfplumber for PDF, python-docx for Word): content in both formats, simulated labelling, failed steps, plan order, hostile text shown literally (`<script>`, `&amp;`, `</para>`), control and bidi characters removed without crashing, Greek and Cyrillic in the PDF, Urdu and Chinese replaced in the PDF but kept in Word, a 200,000-word task capped and fast, 400 lines of code with a 400-character line, empty and malformed input, table caps, safe file names. 14 mutants in the report code, all caught. The generated Word file was also opened and converted by LibreOffice, and PDF pages were rendered to images and checked by eye. 3 frontend unit tests and 21 browser checks (real downloads in Chromium: names, bytes unchanged, one request per click, double-click guard, server and network errors, 409, another user's 404, a hostile file name, phone and keyboard).
 - **Dashboard (Day 19)**: 18 Python tests (usage shaping with zero-filled days, shares, clamping and bad numbers; memory text cleaning and limits) and 14 frontend unit tests. The SQL ran on **real Postgres 16**: 12 checks (own data only, window edges, by model and agent ordering, task counts, cap, per-user cap, deleting another user's note does nothing) plus a race test of 8 simultaneous inserts at a limit of 3. 13 Python mutants and 10 frontend mutants, all caught except one that changes nothing. 56 browser checks: no refetch loop on Overview, range switching asks the server once, rapid clicks keep the last choice, empty and error states, notes added, double-clicked, deleted, at the limit, list failure, another user sees none, hostile text shown literally, template prefill and confirmation, 44 px targets and no sideways scroll on a 375 px phone, dark mode.
 - **Hardening (Day 20)**: 61 Python tests: the sliding-window limiter on a fake clock (boundary burst, idle gap, bounded memory), the middlewares through an ASGI harness (429 and `Retry-After`, per-IP, trailing-slash and query bypasses, spoofed `X-Forwarded-For`, IPv6, size limits including chunked and lying `Content-Length`, hostile `Origin` values, header presence and precedence), and 16 static code checks. 41 mutants caught (26 on the limiter and middleware, 15 on the static checks); the 2 survivors are redundant guards that change nothing. Frontend: 14 new unit tests (including 7 static checks and the rule that a rate-limited refresh must not log you out) and 11 browser checks (login, memory, usage and refresh under a 429, with and without our JSON body). 13 frontend mutants caught.
+- **Release files (Day 21)**: 21 static tests read Docker, compose, nginx, CI and the demo script (non-root user, db on localhost only, api not published, startup order, shared uploads folder, one trusted proxy, SSE not buffered, client IP overwritten, CSP without inline script, CI minimal and safe, versions agree, no secrets). `docker compose --profile app config` was run for real (valid with `.env`, clear error without). `scripts/demo.py` ran end to end against the mock API: 12/12 steps. The app was also run in real Chromium under the exact CSP and headers read from `nginx.conf` (a small stand-in server): 6/6 checks, and the same check fails with the old inline script. 32 mutants of the release files were all caught. **Not run: any image build, `docker compose up`, nginx itself, or the GitHub Actions workflow.**
 - **Frontend**: 393 browser checks in real Chromium against a mock API (112 for the existing pages, 11 for Day 20 (rate-limit messages), 56 for Day 19, 38 for Day 13, 64 for Day 14, 21 for Day 18, 33 for Day 17 (delivery form, inbox, approve, reject, failure and resend, double decision, other user, HTML shown as text, long message, keyboard and 44 px targets, dark mode, 375 px phone), 30 for Day 16 (retry: panel text, budget rules, success, 409, 429, network failure, phone, dark, focus) and 28 for Day 15: issue groups, score meter, suggested listing, code boxes that scroll inside themselves, code shown as text with nothing executed, failed files, light/dark/375px phone). Day 14 had: CSV picker, refusals, replace/remove/leave cleanup, attach on create, the analysis panel, chart geometry and tooltips by mouse and keyboard, table view, phone and dark mode. Day 13: stream opens and closes with the task, graph appears with the plan, parallel work shows within 2.5 s instead of waiting for the 3 s poll, timeline overlap, the final event is not lost, leaving the page closes the stream, the server cutting the connection and the client resuming with the last event id without duplicates, a failing stream showing Reconnecting and recovering, the polling fallback in a browser without streaming, phone layout). The mock API follows the backend's contract, and the original 112 cover: login, register animation, task create/cancel, history pagination and filters, live updates, mobile layout, no console errors. Screenshots were reviewed for layout. These browser scripts live outside this repository for now; adding them (against the real backend) to CI is part of Day 21.
 - **Honest gaps**: the FastAPI and SQLAlchemy layers and `npm run build` were not run in the authoring environment because those packages were not installable there, so the first full local run (`pytest`, `npm run build`, backend plus frontend together) is the next verification step. Likewise no real provider was called (no network or keys there): the provider code follows each API's documented format and is tested against a fake transport, so run `python -m app.llm` once with your own key to confirm it end to end.
 
@@ -744,6 +763,11 @@ Known limits: the SEO audit is static (no page speed, no ranking, no live crawl)
 38. **Limit by IP, throttle never lock.** An account lockout lets an attacker lock out the real user, so there is none; Argon2 makes guessing slow and the per-IP limits stop floods.
 39. **Tests that read the code.** Static checks fail the build when someone adds `eval`, string-built SQL or an unprotected route, so safety does not depend on every reviewer remembering.
 40. **A rate limit must never log you out.** A refresh answered with 429 keeps your session; only a real refresh failure signs you out.
+41. **One command for everything, one command for development.** `db` has no profile, so `docker compose up -d db` still works without a `.env`; the app services sit behind `--profile app`.
+42. **Secrets only in `.env`.** Compose passes `.env` straight into the containers (`env_file`) and sets only what it decides itself. Empty or unset optional values are never injected, because an empty JSON setting would fail to parse. A short JWT secret stops the API at start.
+43. **The browser talks to one origin.** nginx serves the site and proxies `/api`, so the refresh cookie stays same-origin and there is no CORS to get wrong. nginx overwrites `X-Forwarded-For` with the real peer address; the API trusts exactly one proxy.
+44. **No inline scripts.** The theme script is a file so the CSP can say `script-src 'self'`. A test fails if an inline script comes back.
+45. **Static tests stand in for a Docker daemon.** Without one, files are checked by reading them (non-root user, ports, startup order, SSE buffering, pinned tags, no secrets); the real build runs in CI.
 
 Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
@@ -773,7 +797,7 @@ Full reasoning in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | 18 | Reports: PDF and DOCX | Done |
 | 19 | Dashboard polish: usage, memory, templates | Done |
 | 20 | Hardening: security tests, rate limiting | Done |
-| 21 | Release: Docker, CI, deploy, demo script | Planned |
+| 21 | Release: Docker, CI, deploy, demo script | Done |
 
 Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md); the next day does not start until the previous one passes.
 
@@ -788,6 +812,8 @@ Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DE
 - [Project structure](docs/PROJECT_STRUCTURE.md): where every file lives
 - [Development roadmap](docs/DEVELOPMENT_ROADMAP.md): 21 steps and their test criteria
 - [Setup guide](docs/SETUP_GUIDE.md): step-by-step local setup and test commands
+- [Deployment](docs/DEPLOYMENT.md): Docker stack, production steps, CI, first-run checklist, troubleshooting
+- [Demo script](docs/DEMO.md): a 7-minute walkthrough and honest answers to likely questions
 - [Security](docs/SECURITY.md): every control, how it was verified, what is not covered, production checklist
 - [Changelog](CHANGELOG.md): what changed in each version and exactly what was tested
 
@@ -817,6 +843,9 @@ Each day has a pass/fail test criterion in [docs/DEVELOPMENT_ROADMAP.md](docs/DE
 | `403 FORBIDDEN_ORIGIN` on refresh or logout | The browser's Origin is not in `AIW_CORS_ORIGINS`. Add your frontend's exact origin (scheme, host, port) |
 | Backend will not start in production | The error names the setting: default JWT secret, `*` or `http://` in CORS, insecure localhost webhook on, or rate limiting off |
 | `/docs` is 404 | Interactive docs are off in production on purpose |
+| `docker compose --profile app up` says `.env not found` | `cp .env.example .env` and set `AIW_JWT_SECRET` (32+ characters) |
+| The `api` container exits at start | Read `docker compose --profile app logs api`: a short `AIW_JWT_SECRET`, or an unsafe production setting, is named in the error |
+| Everyone gets 429 behind a TLS proxy | nginx sees the proxy's address; add `set_real_ip_from` and `real_ip_header X-Forwarded-For` (docs/DEPLOYMENT.md, point 3) |
 | Overview says database "Not responding" | `docker compose up -d db`, then `alembic upgrade head` |
 | Task page says "Updating every few seconds" instead of Live | Streaming failed six times in a row (or the browser cannot stream). Usual cause: a proxy buffering the response. Behind nginx add `proxy_buffering off;` (the server also sends `X-Accel-Buffering: no`). The page still works by polling |
 | Live stream returns 429 | One user already has 5 streams open (several tabs). Close some or raise `AIW_MAX_STREAMS_PER_USER` |
