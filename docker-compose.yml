@@ -1,11 +1,25 @@
-# Sirf local development ke liye. Day 3: sirf Postgres. Poora stack baad mein (Day 21).
+# Do tarah se chalta hai:
+#   Development:  docker compose up -d db            -> sirf Postgres; backend/frontend aap apne terminal se chalate hain
+#   Poora stack:  docker compose --profile app up -d --build   -> db + migrate + api + worker + web
+# Poora stack http://localhost:8080 par khulta hai. Zaroori: .env (repo ke root mein) mein AIW_JWT_SECRET.
+# Secrets sirf .env mein rehte hain, is file mein nahi.
+
+# Sirf wo settings jo compose khud tay karta hai. AIW_JWT_SECRET yahan nahi: wo .env se aata hai aur 32 se kam characters par app start hi nahi hoti. Baqi (LLM, SMTP, limits...) .env se seedhi container mein jati hain
+# (env_file), taa-ke khaali ya na-set value kabhi ghalat parse na ho.
+x-backend-env: &backend-env
+  AIW_ENVIRONMENT: ${AIW_ENVIRONMENT:-development}
+  AIW_DATABASE_URL: postgresql+psycopg://aiw:${POSTGRES_PASSWORD:-aiw_dev_password}@db:5432/aiw
+  AIW_CORS_ORIGINS: ${AIW_CORS_ORIGINS:-["http://localhost:8080"]}
+  AIW_TRUSTED_PROXY_COUNT: "1"          # nginx (web service) peeche se asli IP bhejta hai
+  AIW_UPLOAD_DIR: /data/uploads
+
 services:
   db:
     image: postgres:16-alpine
     container_name: aiw-db
     environment:
       POSTGRES_USER: aiw
-      POSTGRES_PASSWORD: aiw_dev_password
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-aiw_dev_password}
       POSTGRES_DB: aiw
     ports:
       - "127.0.0.1:5432:5432"   # sirf aap ke apne computer se, network par nahi
@@ -17,5 +31,65 @@ services:
       timeout: 3s
       retries: 10
 
+  # Ek dafa chalta hai: migrations lagata hai aur khatam ho jata hai. api aur worker iske baad hi shuru hote hain.
+  migrate:
+    profiles: ["app"]
+    build: ./backend
+    image: aiw-backend:1.0.0
+    command: ["alembic", "upgrade", "head"]
+    env_file: .env
+    environment: *backend-env
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    profiles: ["app"]
+    build: ./backend
+    image: aiw-backend:1.0.0
+    env_file: .env
+    environment: *backend-env
+    volumes:
+      - aiw_uploads:/data/uploads
+    expose:
+      - "8000"                   # sirf web (nginx) ko dikhta hai, host par publish nahi
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3).status == 200 else 1)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
+    restart: unless-stopped
+
+  worker:
+    profiles: ["app"]
+    build: ./backend
+    image: aiw-backend:1.0.0
+    command: ["python", "-m", "app.worker"]
+    env_file: .env
+    environment: *backend-env
+    volumes:
+      - aiw_uploads:/data/uploads   # api aur worker ko ek hi uploads folder dikhna chahiye
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    profiles: ["app"]
+    build: ./frontend
+    image: aiw-frontend:1.0.0
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   aiw_pgdata:
+  aiw_uploads:
